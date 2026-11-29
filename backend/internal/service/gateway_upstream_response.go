@@ -1089,6 +1089,30 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 		return []string{block}, string(newData), usagePatch, nil
 	}
 
+	toolNameRestorer := newToolNameStreamRestorer(toolNameRewriteFromContext(c))
+	writeRestoredBlock := func(block string) error {
+		if _, err := w.Write(reverseToolNamesIfPresent(c, []byte(block))); err != nil {
+			return err
+		}
+		if err := FlushGatewayResponse(w); err != nil {
+			return err
+		}
+		lastDataAt = time.Now()
+		resetKeepaliveTimer()
+		return nil
+	}
+	flushCarry := func() error {
+		if toolNameRestorer == nil || !c.Writer.Written() {
+			return nil
+		}
+		for _, rest := range toolNameRestorer.flush() {
+			if err := writeRestoredBlock("event: content_block_delta\ndata: " + string(rest) + "\n\n"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
 	clientGone := func(cause error) (*streamingResult, error) {
 		logger.LegacyPrintf("service.gateway", "Client disconnected; stopping upstream stream: account=%d observed_input=%d observed_output=%d", account.ID, usage.InputTokens, usage.OutputTokens)
 		result := &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: true}
@@ -1120,6 +1144,9 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 			}
 			if !ok {
 				// 上游完成，返回结果
+				if err := flushCarry(); err != nil {
+					return clientGone(err)
+				}
 				if !sawTerminalEvent {
 					return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: false}, fmt.Errorf("stream usage incomplete: missing terminal event")
 				}
@@ -1136,6 +1163,9 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 				// 客户端未断开，正常的错误处理
 				if errors.Is(ev.err, bufio.ErrTooLong) {
 					logger.LegacyPrintf("service.gateway", "SSE line too long: account=%d max_size=%d error=%v", account.ID, maxLineSize, ev.err)
+					if err := flushCarry(); err != nil {
+						return clientGone(err)
+					}
 					sendErrorEvent("response_too_large", fmt.Sprintf("upstream SSE line exceeded %d bytes", maxLineSize))
 					return &streamingResult{usage: usage, firstTokenMs: firstTokenMs}, ev.err
 				}
@@ -1161,6 +1191,9 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 						RetryableOnSameAccount: true,
 					}
 				}
+				if err := flushCarry(); err != nil {
+					return clientGone(err)
+				}
 				sendErrorEvent("stream_read_error", disconnectMsg)
 				return &streamingResult{usage: usage, firstTokenMs: firstTokenMs}, fmt.Errorf("stream read error: %w", ev.err)
 			}
@@ -1175,6 +1208,12 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 				outputBlocks, data, usagePatch, err := processSSEEvent(pendingEventLines)
 				pendingEventLines = pendingEventLines[:0]
 				if err != nil {
+					if flushErr := flushCarry(); flushErr != nil {
+						return clientGone(flushErr)
+					}
+					if c.Writer.Written() {
+						return &streamingResult{usage: usage, firstTokenMs: firstTokenMs}, err
+					}
 					return nil, err
 				}
 
@@ -1190,15 +1229,29 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 					}
 				}
 				for _, block := range outputBlocks {
-					restored := reverseToolNamesIfPresent(c, []byte(block))
-					if _, werr := fmt.Fprint(w, string(restored)); werr != nil {
-						return clientGone(werr)
+					dataAt := strings.Index(block, "data:")
+					if toolNameRestorer == nil || dataAt < 0 {
+						if err := writeRestoredBlock(block); err != nil {
+							return clientGone(err)
+						}
+						continue
 					}
-					if err := FlushGatewayResponse(w); err != nil {
-						return clientGone(err)
+					start := dataAt + len("data:")
+					if start < len(block) && block[start] == ' ' {
+						start++
 					}
-					lastDataAt = time.Now()
-					resetKeepaliveTimer()
+					payload := streamEventBytes(strings.TrimSuffix(block[start:], "\n\n"))
+					var restored [2][]byte
+					n := toolNameRestorer.restoreInto(payload, &restored)
+					for i, ev := range restored[:n] {
+						prefix := block[:start]
+						if i == 0 && n == 2 {
+							prefix = "event: content_block_delta\ndata: "
+						}
+						if err := writeRestoredBlock(prefix + string(ev) + "\n\n"); err != nil {
+							return clientGone(err)
+						}
+					}
 				}
 				continue
 			}
@@ -1214,6 +1267,9 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 			// 处理流超时，可能标记账户为临时不可调度或错误状态
 			if s.rateLimitService != nil {
 				s.rateLimitService.HandleStreamTimeout(ctx, account, originalModel)
+			}
+			if err := flushCarry(); err != nil {
+				return clientGone(err)
 			}
 			sendErrorEvent("stream_timeout", fmt.Sprintf("upstream stream idle for %s", streamInterval))
 			return &streamingResult{usage: usage, firstTokenMs: firstTokenMs}, fmt.Errorf("stream data interval timeout")
@@ -1289,7 +1345,7 @@ func (s *GatewayService) extractSSEUsagePatch(event map[string]any) *sseUsagePat
 		patch := &sseUsagePatch{}
 		// message_start may already meter output tokens. Preserve them when
 		// the client disconnects before the cumulative message_delta arrives.
-		if v, ok := parseSSEUsageInt(usageObj["output_tokens"]); ok {
+		if v, ok := parseSSEUsageInt(usageObj["output_tokens"]); ok && v > 0 {
 			patch.outputTokens = v
 			patch.hasOutputTokens = true
 		}

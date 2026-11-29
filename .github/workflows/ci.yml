@@ -148,6 +148,16 @@ jobs:
           go test -p 2 -race -tags integration ./internal/repository
           -run '^(TestSUB6MigrationKeepsUnknownHistoryAndRepeatedPrefixes|TestIssue817QuotaSkipPreservesPending5xxExecution|TestIssue817QuotaSkipPreserves401AndOwnership|TestIssue817QuotaSkipRetainsActualIsolationOwnership|TestIssue817ManualTriggerIsOneShotAndLeaseFenced|TestQuality5xxClaimKeepsCronAndCoalescesScheduledRun|TestQuality5xxFinishConsumesCrossedCronWithoutOverwritingEdits|TestQualityRetestRestBlocksEveryClaimUntilDeadline)$'
           -count=1 -v -timeout=10m
+      - name: Signed Qufu callbacks and balance recovery against PostgreSQL
+        working-directory: backend
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: sub6_test
+          PGPASSWORD: sub6-test-only
+          SUB6_QUFU_TEST_POSTGRES_DSN: 'postgres://sub6_test:sub6-test-only@127.0.0.1/sub6_qufu_test?sslmode=disable'
+        run: |
+          createdb sub6_qufu_test
+          go test -p 2 -race -tags integration ./internal/integration/paymentqufu -count=1 -v -timeout=5m
       - name: Account billing probe edits, identity and scheduling concurrency
         working-directory: backend
         run: >-

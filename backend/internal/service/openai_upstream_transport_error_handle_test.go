@@ -6,9 +6,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
@@ -90,8 +94,7 @@ func TestHandleOpenAIUpstreamTransportError_PersistentEvictsAndFailsOver(t *test
 	require.Len(t, repo.tempUnschedCalls, 1)
 	require.Equal(t, int64(4627), repo.tempUnschedCalls[0].accountID)
 	require.Contains(t, repo.tempUnschedCalls[0].reason, "authentication failed")
-	require.True(t, repo.tempUnschedCalls[0].until.After(before.Add(openAITransportErrorTempUnschedDuration-time.Second)))
-	require.True(t, repo.tempUnschedCalls[0].until.Before(after.Add(openAITransportErrorTempUnschedDuration+time.Second)))
+	require.WithinRange(t, repo.tempUnschedCalls[0].until, before.Add(10*time.Minute), after.Add(10*time.Minute))
 
 	// Immediate in-memory effect so subsequent requests skip it before DB/cache catches up.
 	require.True(t, svc.isOpenAIAccountRuntimeBlocked(account))
@@ -178,7 +181,7 @@ func TestTempUnscheduleOpenAITransportError_NilAccountRepo_InMemoryBlockOnly(t *
 	svc := &OpenAIGatewayService{accountRepo: nil}
 	account := &Account{ID: 55, Name: "no-db", Platform: PlatformOpenAI}
 
-	svc.tempUnscheduleOpenAITransportError(context.Background(), account, "proxy refused")
+	svc.tempUnscheduleOpenAITransportError(context.Background(), account, "proxy refused", openAITransportReachabilityCooldown)
 
 	// In-memory block must still happen.
 	require.True(t, svc.isOpenAIAccountRuntimeBlocked(account),
@@ -357,4 +360,29 @@ func TestHandleOpenAIAccountUpstreamError_RecordsOllamaActivityOnly(t *testing.T
 	require.True(t, ok, "Ollama Cloud non-2xx must schedule last_used activity")
 	_, ok = deferred.lastUsedUpdates.Load(int64(505))
 	require.False(t, ok, "non-Ollama non-2xx must not schedule Ollama activity")
+}
+
+func TestHandleOpenAIUpstreamTransportError_RefusedProxyAllowsPromptRecovery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		repo := &openaiTransportAccountRepoStub{}
+		svc := &OpenAIGatewayService{accountRepo: repo}
+		account := &Account{ID: 9006, Platform: PlatformOpenAI, Status: StatusActive, Schedulable: true}
+		c, _ := newOpenAITransportErrTestContext()
+		transportErr := &url.Error{
+			Op:  "Post",
+			URL: "https://upstream.example.test/v1/responses",
+			Err: &net.OpError{Op: "proxyconnect", Net: "tcp", Err: syscall.ECONNREFUSED},
+		}
+
+		var failover *UpstreamFailoverError
+		require.ErrorAs(t, svc.handleOpenAIUpstreamTransportError(context.Background(), c, account, transportErr, false), &failover)
+		require.Len(t, repo.tempUnschedCalls, 1)
+		account.TempUnschedulableUntil = &repo.tempUnschedCalls[0].until
+		require.False(t, account.IsSchedulable())
+		require.True(t, svc.isOpenAIAccountRuntimeBlocked(account))
+
+		time.Sleep(31 * time.Second)
+		require.True(t, account.IsSchedulable(), "a recovered proxy should become eligible after the reachability cooldown")
+		require.False(t, svc.isOpenAIAccountRuntimeBlocked(account))
+	})
 }

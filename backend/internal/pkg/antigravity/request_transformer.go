@@ -306,6 +306,7 @@ func filterOpenCodePrompt(text string) string {
 // The patterns are anchored at the start of a system block on purpose, so user
 // instructions that merely mention Claude or Anthropic are left untouched.
 var claudeIdentityOpeners = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)^[ \t\r\n]*You are Codex, a coding agent\.`),
 	regexp.MustCompile(`(?i)^[ \t\r\n]*You are a Claude agent, built on Anthropic'?s Claude Agent SDK\.?`),
 	regexp.MustCompile(`(?i)^[ \t\r\n]*You are Claude Code, Anthropic'?s official CLI for Claude\.?`),
 }
@@ -314,8 +315,11 @@ var claudeIdentityOpeners = []*regexp.Regexp{
 // vendor-neutral one. It keeps the rest of the block, including any user
 // instructions that follow.
 func neutralizeClaudeIdentity(text string) string {
-	for _, re := range claudeIdentityOpeners {
+	for i, re := range claudeIdentityOpeners {
 		if loc := re.FindStringIndex(text); loc != nil {
+			if i == 0 && loc[1] < len(text) && !strings.ContainsRune(" \t\r\n", rune(text[loc[1]])) {
+				continue
+			}
 			return "You are an AI agent." + text[loc[1]:]
 		}
 	}
@@ -504,6 +508,7 @@ func buildParts(content json.RawMessage, toolIDToName map[string]string, allowDu
 	}
 
 	var toolMediaParts []GeminiPart
+	var toolResults []GeminiPart
 	for _, block := range blocks {
 		switch block.Type {
 		case "text":
@@ -596,7 +601,7 @@ func buildParts(content json.RawMessage, toolIDToName map[string]string, allowDu
 					response.Parts = append(response.Parts, GeminiFunctionResponsePart{InlineData: part.InlineData})
 				}
 			}
-			parts = append(parts, GeminiPart{FunctionResponse: response})
+			toolResults = append(toolResults, GeminiPart{FunctionResponse: response})
 			if !multimodalToolResults {
 				toolMediaParts = append(toolMediaParts, media...)
 			}
@@ -605,7 +610,8 @@ func buildParts(content json.RawMessage, toolIDToName map[string]string, allowDu
 
 	parts = append(parts, toolMediaParts...)
 
-	return parts, strippedThinking, nil
+	// Interleaved notices must not split a parallel tool-result batch.
+	return append(toolResults, parts...), strippedThinking, nil
 }
 
 // parseToolResultContent 解析 tool_result 的 content

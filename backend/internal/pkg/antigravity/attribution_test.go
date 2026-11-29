@@ -181,3 +181,13 @@ func TestTransformClaudeToGemini_IdentitySystemBlock(t *testing.T) {
 	}
 	require.Equal(t, userText, got.Request.Contents[0].Parts[0].Text)
 }
+
+func TestSUB6AntigravityVersionlessOpener(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"You are Codex, a coding agent. Keep GPT-6.", "You are an AI agent. Keep GPT-6."},
+		{"Example: You are Codex, a coding agent.", "Example: You are Codex, a coding agent."},
+		{"You are Codex, a coding agent.example", "You are Codex, a coding agent.example"},
+	} {
+		require.Equal(t, tc.want, neutralizeClaudeIdentity(tc.in))
+	}
+}

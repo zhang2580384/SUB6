@@ -1,12 +1,12 @@
 {
-  "version": "0.1.19",
+  "version": "0.1.20",
   "target": "linux/amd64",
-  "upstream_version": "0.2.25",
-  "upstream_commit": "348997267d756eab5729bb6b78a275a15d18796a",
+  "upstream_version": "0.2.26",
+  "upstream_commit": "9494105c7e350937a61bd78b3f913a5a10867f58",
   "migrations_fingerprint": "ccc90bf7be20f89e36b597bd1c6fe46a6d1a3531388b77eea4a9a1cb7a79f8f9",
   "controller_protocol": 2,
   "deployment_probe_protocol": 1,
   "online_migration_plan": "",
-  "upgrade_guide": "maintenance/2026-11-29-monitor-email-subscriptions.md",
+  "upgrade_guide": "maintenance/UPGRADE-v0.1.20.md",
   "rolling_compatible": false
 }

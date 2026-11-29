@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "distribution": "SUB6",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "upstream": {
     "url": "https://github.com/ranxi2001/sub2api.git",
     "branch": "production",
@@ -33,10 +33,10 @@
     "container_images": true,
     "managed_upgrade_mode": "protocol-2 reviewed plan; exact final build-info and successful preflight required",
     "container_distribution": "release docker-save archive; no registry push",
-    "source_target": "v0.1.19",
+    "source_target": "v0.1.20",
     "last_verified_release_before_preparation": {
-      "tag": "v0.1.18",
-      "commit": "fb1401969363dcda35ec2e1d87cddcdc18f1c39b"
+      "tag": "v0.1.19",
+      "commit": "6b96c6e03df0692de41c6ca139c43ddfc278e290"
     },
     "release_evidence": "Use the matching formal release and build-info.json to identify published assets."
   },
@@ -98,6 +98,23 @@
     "scope": "Selected backports on the existing distribution baseline. The whole observed upstream branch is held for separate review."
   },
   "candidate": {
+    "version": "0.1.20",
+    "state": "Integrated source candidate; final exact-commit qualification required",
+    "base_public_commit": "6b96c6e03df0692de41c6ca139c43ddfc278e290",
+    "upstream_repository": "https://github.com/Wei-Shaw/sub2api.git",
+    "upstream_branch": "main",
+    "source_base_release": "v0.2.25",
+    "source_base_commit": "348997267d756eab5729bb6b78a275a15d18796a",
+    "source_release": "v0.2.26",
+    "source_release_tag_object": "bb3690b32171c0f6003b55e00ddb66a8026bbcdb",
+    "source_release_commit": "9494105c7e350937a61bd78b3f913a5a10867f58",
+    "main_observed_commit": "f53641e53c8da5efd959595c1eac696bdc0a3a57",
+    "reviewed_commits": 152,
+    "reviewed_paths": 201,
+    "report": "2026-11-29-weishaw-v026-review.md",
+    "scope": "Selective adaptation; explicit exclusions retained"
+  },
+  "previous_candidate": {
     "version": "0.1.19",
     "state": "Source for final qualification; use the matching formal release and build-info for publication status",
     "base_public_commit": "fb1401969363dcda35ec2e1d87cddcdc18f1c39b",

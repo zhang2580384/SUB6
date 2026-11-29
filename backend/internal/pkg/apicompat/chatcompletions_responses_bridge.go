@@ -687,10 +687,69 @@ func buildChatMessagesFromItems(messages []ChatMessage, rawItems []json.RawMessa
 			pendingReasoning = ""
 			lastTurnReasoning = ""
 		}
-		messages = append(messages, msg)
+		if role == "assistant" {
+			messages = appendAssistantMessage(messages, msg)
+		} else {
+			messages = append(messages, msg)
+		}
 	}
 
 	return messages, mediaByCallID, nil
+}
+
+// appendAssistantMessage merges consecutive assistant items into one message.
+// Codex can put a commentary message after a function_call but before that
+// call's output. Keeping it separate makes normalizeChatMessagesWithToolOutputMedia
+// move the tool reply ahead of the text and leave an assistant message last,
+// which Gemini AI Studio rejects with "Requests ending with a model turn are
+// not supported."
+func appendAssistantMessage(messages []ChatMessage, msg ChatMessage) []ChatMessage {
+	if len(messages) == 0 || messages[len(messages)-1].Role != "assistant" {
+		return append(messages, msg)
+	}
+
+	prev := &messages[len(messages)-1]
+	if len(bytesTrimSpace(msg.Content)) > 0 && string(bytesTrimSpace(msg.Content)) != "null" {
+		if len(bytesTrimSpace(prev.Content)) == 0 || string(bytesTrimSpace(prev.Content)) == "null" {
+			prev.Content = msg.Content
+		} else {
+			prev.Content = mergeAssistantContent(prev.Content, msg.Content)
+		}
+	}
+	if len(msg.ToolCalls) > 0 {
+		prev.ToolCalls = append(prev.ToolCalls, msg.ToolCalls...)
+	}
+	if msg.ReasoningContent != "" {
+		if prev.ReasoningContent == "" {
+			prev.ReasoningContent = msg.ReasoningContent
+		} else if prev.ReasoningContent != msg.ReasoningContent {
+			prev.ReasoningContent += "\n\n" + msg.ReasoningContent
+		}
+	}
+	return messages
+}
+
+func mergeAssistantContent(left, right json.RawMessage) json.RawMessage {
+	var leftText, rightText string
+	if json.Unmarshal(left, &leftText) == nil && json.Unmarshal(right, &rightText) == nil {
+		joined, _ := json.Marshal(leftText + "\n\n" + rightText)
+		return joined
+	}
+	parts := make([]json.RawMessage, 0)
+	for _, raw := range []json.RawMessage{left, right} {
+		var list []json.RawMessage
+		if json.Unmarshal(raw, &list) == nil {
+			parts = append(parts, list...)
+			continue
+		}
+		var text string
+		if json.Unmarshal(raw, &text) == nil {
+			part, _ := json.Marshal(map[string]string{"type": "text", "text": text})
+			parts = append(parts, part)
+		}
+	}
+	joined, _ := json.Marshal(parts)
+	return joined
 }
 
 // AgentMessageText concatenates agent_message text and plaintext encrypted_content
@@ -1752,6 +1811,35 @@ func (state *ChatCompletionsToResponsesStreamState) ValidateToolCallArguments() 
 	return nil
 }
 
+// chatToolCallSlot picks the state slot for a streamed tool-call delta.
+// Standard upstreams send an index, which is used as is. Google AI Studio's
+// OpenAI-compatible endpoint omits it and streams each parallel call whole,
+// with its own id, in its own chunk; defaulting to 0 merged those calls into
+// one invalid JSON argument string. Without an index, a delta continues the
+// last call when it has no id or repeats that call's id, and otherwise opens
+// the next slot (slots stay contiguous, as closeChatToolItems expects).
+func chatToolCallSlot(state *ChatCompletionsToResponsesStreamState, toolCall ChatToolCall) int {
+	if toolCall.Index != nil {
+		return *toolCall.Index
+	}
+	// Index-less providers may interleave fragments with repeated IDs. Reuse
+	// the matching call instead of allocating a second slot for the same ID.
+	if toolCall.ID != "" {
+		for index, prior := range state.ToolCalls {
+			if prior != nil && prior.ID == toolCall.ID {
+				return index
+			}
+		}
+	}
+	last := len(state.ToolCalls) - 1
+	if last >= 0 {
+		if prev := state.ToolCalls[last]; prev != nil && (toolCall.ID == "" || toolCall.ID == prev.ID) {
+			return last
+		}
+	}
+	return len(state.ToolCalls)
+}
+
 func (state *ChatCompletionsToResponsesStreamState) allocOutputIndex() int {
 	idx := state.nextOutputIndex
 	state.nextOutputIndex++
@@ -1814,10 +1902,7 @@ func ChatCompletionsChunkToResponsesEvents(
 			}))
 		}
 		for _, toolCall := range choice.Delta.ToolCalls {
-			idx := 0
-			if toolCall.Index != nil {
-				idx = *toolCall.Index
-			}
+			idx := chatToolCallSlot(state, toolCall)
 			stored, ok := state.ToolCalls[idx]
 			if !ok {
 				// A tool call closes any open reasoning item first.
@@ -1928,13 +2013,18 @@ func FinalizeChatCompletionsResponsesStream(state *ChatCompletionsToResponsesStr
 	// Mirrors cc-switch's finalize_tools.
 	events = append(events, closeChatToolItems(state)...)
 
+	// 终止事件名必须与 response.status 一致：被 max_tokens 截断的流以
+	// response.incomplete 收尾（与 Anthropic→Responses 转换器及原生上游一致），
+	// 否则只看事件类型的客户端会把截断当作正常完成。
+	eventType := "response.completed"
 	status := "completed"
 	var incompleteDetails *ResponsesIncompleteDetails
 	if state.FinishReason == "length" {
+		eventType = "response.incomplete"
 		status = "incomplete"
 		incompleteDetails = &ResponsesIncompleteDetails{Reason: "max_output_tokens"}
 	}
-	terminalType := "response.completed"
+	terminalType := eventType
 	var responseError *ResponsesError
 	if strings.TrimSpace(state.Reasoning.String()) != "" && strings.TrimSpace(state.Text.String()) == "" && len(state.ToolCalls) == 0 {
 		status, terminalType = "failed", "response.failed"

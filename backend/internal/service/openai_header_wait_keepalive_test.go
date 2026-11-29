@@ -79,11 +79,37 @@ func TestOpenAIHeaderWaitHeartbeatAcrossAttempts(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, openAIStreamClientOutputStarted(c, false))
 	require.Equal(t, prefix+"data: semantic\n\n", rec.Body.String())
+	require.Equal(t, len("data: semantic\n\n"), OpenAICompactKeepaliveAdjustedWrittenSize(c), "header-wait bytes must be subtracted exactly once across attempts")
 	svc := &OpenAIGatewayService{cfg: &config.Config{Gateway: config.GatewayConfig{StreamKeepaliveInterval: 1}}}
 	stop := svc.startOpenAIHeaderWaitKeepalive(c, true)
 	stop()
 	value, _ := c.Get(openAICompactSSEKeepaliveKey)
 	require.Nil(t, value, "must not arm another header heartbeat after semantic output")
+}
+
+func TestOpenAIHeaderWaitThenStreamKeepaliveKeepsSemanticAccounting(t *testing.T) {
+	c, _, w, signal := newHeaderWaitTest(t, nil)
+	for i := 0; i < 2; i++ {
+		stop := startOpenAIHeaderWaitKeepaliveInterval(c, w, time.Hour)
+		value, _ := c.Get(openAICompactSSEKeepaliveKey)
+		require.True(t, value.(*openAICompactSSEKeepalive).beat())
+		waitHeaderWaitBeat(t, signal)
+		stop()
+		stop() // Idempotent handoff must not transfer accumulated bytes again.
+	}
+	stop := startOpenAISSEKeepalive(c, time.Hour)
+	t.Cleanup(stop)
+	value, _ := c.Get(openAICompactSSEKeepaliveKey)
+	require.True(t, value.(*openAICompactSSEKeepalive).beat())
+	stop()
+	n, err := c.Writer.WriteString(":\n\n")
+	require.NoError(t, err)
+	recordOpenAIStreamKeepaliveBytes(c, n)
+	require.Equal(t, -1, OpenAICompactKeepaliveAdjustedWrittenSize(c))
+	_, err = c.Writer.WriteString("data: real\n\n")
+	require.NoError(t, err)
+	require.Equal(t, len("data: real\n\n"), OpenAICompactKeepaliveAdjustedWrittenSize(c))
+	require.True(t, openAIStreamClientOutputStarted(c, false))
 }
 func TestOpenAIHeaderWaitFastErrorKeepsHTTPBoundary(t *testing.T) {
 	c, rec, w, _ := newHeaderWaitTest(t, nil)
