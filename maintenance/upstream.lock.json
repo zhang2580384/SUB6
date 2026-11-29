@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "distribution": "SUB6",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "upstream": {
     "url": "https://github.com/ranxi2001/sub2api.git",
     "branch": "production",
@@ -33,10 +33,10 @@
     "container_images": true,
     "managed_upgrade_mode": "protocol-2 reviewed plan; exact final build-info and successful preflight required",
     "container_distribution": "release docker-save archive; no registry push",
-    "source_target": "v0.1.18",
+    "source_target": "v0.1.19",
     "last_verified_release_before_preparation": {
-      "tag": "v0.1.17",
-      "commit": "a7debe2a80a39a9f2fdd51d173c9d6a90e8abacb"
+      "tag": "v0.1.18",
+      "commit": "fb1401969363dcda35ec2e1d87cddcdc18f1c39b"
     },
     "release_evidence": "Use the matching formal release and build-info.json to identify published assets."
   },
@@ -99,7 +99,7 @@
   },
   "candidate": {
     "version": "0.1.19",
-    "state": "review candidate; Linux CI pending; not merged to main or formally released",
+    "state": "Source for final qualification; use the matching formal release and build-info for publication status",
     "base_public_commit": "fb1401969363dcda35ec2e1d87cddcdc18f1c39b",
     "upstream_repository": "https://github.com/Wei-Shaw/sub2api.git",
     "upstream_branch": "main",
@@ -113,6 +113,7 @@
     "main_observed_tree": "f5d238645fb386e4cf4d7d0b71c74e44e9d767a0",
     "reviewed_commits": 15,
     "reviewed_paths": 91,
-    "report": "2026-11-26-weishaw-v0.2.25-review.md"
+    "report": "2026-11-26-weishaw-v0.2.25-review.md",
+    "validation_repair_report": "2026-11-29-v0.1.19-validation-repair.md"
   }
 }
