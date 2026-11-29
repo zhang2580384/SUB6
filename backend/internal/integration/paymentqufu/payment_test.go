@@ -93,10 +93,14 @@ func newFixture(t *testing.T, client *dbent.Client, db *sql.DB, status string, e
 	require.NoError(t, err)
 	id := strconv.FormatInt(provider.ID, 10)
 	f.order, err = client.PaymentOrder.Create().SetUserID(f.user.ID).SetUserEmail(f.user.Email).SetUserName(f.user.Username).
-		SetAmount(88).SetPayAmount(88).SetFeeRate(0).SetRechargeCode("fixture-" + uuid.NewString()).SetOutTradeNo("fixture-" + uuid.NewString()).
+		SetAmount(88).SetPayAmount(88).SetFeeRate(0).SetRechargeCode("").SetOutTradeNo("fixture-" + uuid.NewString()).
 		SetPaymentType(payment.TypeAlipay).SetPaymentTradeNo("").SetOrderType(payment.OrderTypeBalance).SetStatus(status).SetExpiresAt(expires).
 		SetClientIP("127.0.0.1").SetSrcHost("merchant.example.test").SetProviderInstanceID(id).SetProviderKey(payment.TypeQufu).
 		SetProviderSnapshot(map[string]any{"schema_version": 2, "provider_instance_id": id, "provider_key": "qufu", "merchant_id": "fixture-merchant", "currency": "CNY", "share_tag": "1", "share_fund_list": "", "channel_type": "10"}).Save(ctx)
+	require.NoError(t, err)
+	// Match production's PAY-<order id>-<suffix> format. PaymentOrder permits
+	// 64 bytes, but fulfillment correctly enforces RedeemCode's 32-byte limit.
+	f.order, err = client.PaymentOrder.UpdateOneID(f.order.ID).SetRechargeCode(fmt.Sprintf("PAY-%d-12345", f.order.ID)).Save(ctx)
 	require.NoError(t, err)
 	userRepo := repository.NewUserRepository(client, db)
 	redeem := service.NewRedeemService(repository.NewRedeemCodeRepository(client), userRepo, nil, nil, nil, client, nil, nil)
