@@ -81,6 +81,21 @@ these artifacts ineligible for automatic rolling upgrades. No migration check
 is skipped and no controller transition is added. Metadata/controller regressions
 verify the rejection. The initial failed CI remains visible for review.
 
+The integration job also exposed an old-release fixture that included every
+migration except 343/344 in its stable baseline. It now bounds the baseline at
+prefix 342, retaining both same-prefix files and the original exact fingerprint.
+The upgrade target still applies all current migrations and checks billing,
+deduplication and rollback readers. The separate approved online-transition
+fixture builds public base `6b96c6e03df0692de41c6ca139c43ddfc278e290`, whose schema
+matches the controller's existing approval, and rejects any ledger entry above
+344. It must not label this PR's 345 migration as an approved online transition.
+Current-candidate fresh/repeat migrations and stable-binary rollback checks
+continue to run against the complete candidate schema.
+The corrected stable-to-current upgrade regression passed on disposable local
+PostgreSQL, including the unchanged baseline fingerprint, blocked-DDL retry,
+billing deduplication and repeated old-reader rollback checks. Local Redis only
+served the harness ping; the CI job retains real Redis and race detection.
+
 - Frontend ESLint, TypeScript checking and Vite production build passed.
 - Full frontend suite: 595 files, 5,859 passed tests, 53 existing skips.
 - Focused Go unit tests cover monitored paths plus new two-cell transitions,

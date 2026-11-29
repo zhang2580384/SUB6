@@ -222,7 +222,18 @@ jobs:
           go test -p 2 -race -tags integration ./internal/repository \
             -run '^(TestUsageLogRepoSuite|TestUsageBillingRepositoryApply_(DeduplicatesBalanceBilling|DeduplicatesSubscriptionBilling|RequestFingerprintConflict|SettlesSoftDeletedAPIKey))$' \
             -count=1 -v -timeout=10m
-      - name: Real online controller migration, lock timeout and retry
+      - name: Read exact approved online migration source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 6b96c6e03df0692de41c6ca139c43ddfc278e290
+          path: approved-migration-source
+          persist-credentials: false
+      - name: Build the approved schema migration fixture
+        working-directory: approved-migration-source/backend
+        run: |
+          test "$(git rev-parse HEAD)" = 6b96c6e03df0692de41c6ca139c43ddfc278e290
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/sub6-approved-migrations" ./cmd/server
+      - name: Real approved online controller migration, lock timeout and retry
         env:
           SUB6_ONLINE_UPGRADE_FIXTURE: '1'
           DATABASE_HOST: 127.0.0.1
@@ -233,7 +244,7 @@ jobs:
         run: >-
           sudo --preserve-env=GITHUB_ACTIONS,SUB6_ONLINE_UPGRADE_FIXTURE,DATABASE_HOST,DATABASE_PORT,DATABASE_USER,DATABASE_PASSWORD,DATABASE_SSLMODE
           python3 deploy/managed-updater/test_online_migration.py
-          "$RUNNER_TEMP/sub6-migrations" "$RUNNER_TEMP/sub6-stable-migrations"
+          "$RUNNER_TEMP/sub6-approved-migrations" "$RUNNER_TEMP/sub6-stable-migrations"
   sidecar:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

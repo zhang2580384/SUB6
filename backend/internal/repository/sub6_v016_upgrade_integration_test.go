@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -41,6 +42,18 @@ func TestSUB6V016UpgradeFromStableKeepsBillingAndRollback(t *testing.T) {
 		require.NoError(t, err)
 		if name == "343_usage_log_platform_snapshot.sql" || name == usageLogsPlatformIndexMigration {
 			delta[name] = &fstest.MapFile{Data: data}
+			continue
+		}
+		// The stable release ends at prefix 342 (including both migrations).
+		// Later migrations belong to the upgrade target, never the old fixture.
+		prefix, _, ok := strings.Cut(name, "_")
+		require.True(t, ok, "migration filename must have a numeric prefix: %s", name)
+		if end := strings.IndexFunc(prefix, func(r rune) bool { return r < '0' || r > '9' }); end >= 0 {
+			prefix = prefix[:end] // Historical suffixes such as 006b are part of the baseline.
+		}
+		version, err := strconv.Atoi(prefix)
+		require.NoError(t, err)
+		if version > 342 {
 			continue
 		}
 		oldFS[name] = &fstest.MapFile{Data: data}
