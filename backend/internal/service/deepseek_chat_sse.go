@@ -2,6 +2,7 @@ package service
 
 import (
 	"bufio"
+	"net/http"
 	"strings"
 
 	"github.com/tidwall/gjson"
@@ -14,16 +15,25 @@ import (
 // Keep this compatibility path across upgrades until upstream correction has
 // been verified with strict per-event JSON parsing; see maintenance/deepseek-chat-sse.md.
 type deepSeekChatSSEPrefixScanner struct {
-	scanner *bufio.Scanner
+	scanner rawChatLineScanner
 	model   string
 	inspect bool
 	current string
-	pending string
-	hasNext bool
+	pending []string
 }
 
-func newDeepSeekChatSSEPrefixScanner(scanner *bufio.Scanner, account *Account, model string) *deepSeekChatSSEPrefixScanner {
+func newDeepSeekChatSSEPrefixScanner(scanner *bufio.Scanner, account *Account, model string, req *http.Request) *deepSeekChatSSEPrefixScanner {
 	s := &deepSeekChatSSEPrefixScanner{scanner: scanner, model: model}
+	if account != nil {
+		_, accountSetting := account.Extra[deepSeekChatPreludeRepairKey]
+		_, userSetting := account.Extra[deepSeekChatPreludeRepairUserIDKey]
+		if accountSetting || userSetting {
+			// An explicit override owns the decision, including false/invalid
+			// values. Never fall back to automatic repair for a different user.
+			s.scanner = rawChatStreamLines(scanner, account, model, req)
+			return s
+		}
+	}
 	if account == nil || account.Platform != PlatformDeepseek || account.Type != AccountTypeAPIKey || !strings.HasPrefix(strings.ToLower(model), "deepseek-") {
 		return s
 	}
@@ -32,8 +42,10 @@ func newDeepSeekChatSSEPrefixScanner(scanner *bufio.Scanner, account *Account, m
 }
 
 func (s *deepSeekChatSSEPrefixScanner) Scan() bool {
-	if s.hasNext {
-		s.current, s.pending, s.hasNext = s.pending, "", false
+	if len(s.pending) > 0 {
+		s.current = s.pending[0]
+		s.pending[0] = ""
+		s.pending = s.pending[1:]
 		return true
 	}
 	if !s.scanner.Scan() {
@@ -49,14 +61,19 @@ func (s *deepSeekChatSSEPrefixScanner) Scan() bool {
 		return true
 	}
 	next := s.scanner.Text()
-	if deepSeekChatSSERealStart(next, s.model, id) {
-		s.current = next
-		return true
+	s.pending = []string{next}
+	if deepSeekChatSSERealStart(next, s.model, id) && s.scanner.Scan() {
+		boundary := s.scanner.Text()
+		if boundary == "" {
+			s.current = next
+			s.pending[0] = boundary
+		} else {
+			s.pending = append(s.pending, boundary)
+		}
 	}
 	// A blank line here means the prefix was already its own valid event.
 	// Preserve it, and every other unexpected successor, without swallowing EOF
 	// or the underlying transport error.
-	s.pending, s.hasNext = next, true
 	return true
 }
 

@@ -350,7 +350,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		flushPending = false
 	}
 	scanner := newDeepSeekChatSSEPrefixScanner(
-		s.newUpstreamSSEScanner(&flushBeforeUpstreamRead{r: resp.Body, flush: flushToClient}), account, upstreamModel,
+		s.newUpstreamSSEScanner(&flushBeforeUpstreamRead{r: resp.Body, flush: flushToClient}), account, upstreamModel, c.Request,
 	)
 	pendingLines := make([]string, 0, 8)
 	refusalDetector := newOpenAIChatSilentRefusalDetector(requestBodyLen)

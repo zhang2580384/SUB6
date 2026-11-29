@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -30,7 +31,7 @@ func deepSeekSSETestAccount() *Account {
 }
 
 func deepSeekSSEReadLines(r io.Reader, a *Account) (string, error) {
-	s := newDeepSeekChatSSEPrefixScanner(bufio.NewScanner(r), a, "deepseek-flash")
+	s := newDeepSeekChatSSEPrefixScanner(bufio.NewScanner(r), a, "deepseek-flash", nil)
 	var out strings.Builder
 	for s.Scan() {
 		out.WriteString(s.Text())
@@ -86,6 +87,8 @@ func TestDeepSeekChatSSEPrefixPreservesOtherEvents(t *testing.T) {
 		"invalid json":           deepSeekSSETestPrefix + "\ndata: {invalid}\n\n",
 		"valid multiline json":   "data: {\"choices\":\ndata: [],\"usage\":{\"prompt_tokens\":9}}\n\n",
 		"eof after prefix":       deepSeekSSETestPrefix + "\n",
+		"eof after role":         deepSeekSSETestPrefix + "\n" + deepSeekSSETestStart + "\n",
+		"third data line":        deepSeekSSETestPrefix + "\n" + deepSeekSSETestStart + "\n" + deepSeekSSETestStart + "\n\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := deepSeekSSEReadLines(strings.NewReader(wire), deepSeekSSETestAccount())
@@ -97,7 +100,7 @@ func TestDeepSeekChatSSEPrefixPreservesOtherEvents(t *testing.T) {
 
 func TestDeepSeekChatSSEPrefixPreservesNonDeepSeekModel(t *testing.T) {
 	wire := strings.ReplaceAll(deepSeekSSETestPrefix+"\n"+deepSeekSSETestStart+"\n\n", "deepseek-flash", "other-model")
-	s := newDeepSeekChatSSEPrefixScanner(bufio.NewScanner(strings.NewReader(wire)), deepSeekSSETestAccount(), "other-model")
+	s := newDeepSeekChatSSEPrefixScanner(bufio.NewScanner(strings.NewReader(wire)), deepSeekSSETestAccount(), "other-model", nil)
 	var got strings.Builder
 	for s.Scan() {
 		got.WriteString(s.Text())
@@ -113,13 +116,63 @@ func (r deepSeekSSEErrorReader) Read([]byte) (int, error) { return 0, r.err }
 
 func TestDeepSeekChatSSEPrefixPreservesReadError(t *testing.T) {
 	for _, err := range []error{io.ErrUnexpectedEOF, context.Canceled} {
-		r := io.MultiReader(strings.NewReader(deepSeekSSETestPrefix+"\n"), deepSeekSSEErrorReader{err})
-		got, gotErr := deepSeekSSEReadLines(r, deepSeekSSETestAccount())
-		require.Equal(t, deepSeekSSETestPrefix+"\n", got)
-		require.ErrorIs(t, gotErr, err)
+		for _, prefix := range []string{deepSeekSSETestPrefix + "\n", deepSeekSSETestPrefix + "\n" + deepSeekSSETestStart + "\n"} {
+			r := io.MultiReader(strings.NewReader(prefix), deepSeekSSEErrorReader{err})
+			got, gotErr := deepSeekSSEReadLines(r, deepSeekSSETestAccount())
+			require.Equal(t, prefix, got)
+			require.ErrorIs(t, gotErr, err)
+		}
 	}
 	_, err := deepSeekSSEReadLines(strings.NewReader(deepSeekSSETestPrefix+"\n"+strings.Repeat("x", 70000)), deepSeekSSETestAccount())
 	require.True(t, errors.Is(err, bufio.ErrTooLong))
+}
+
+func TestDeepSeekChatSSEExplicitScopeOverridesAutomaticRepair(t *testing.T) {
+	broken := deepSeekSSETestPrefix + "\n" + deepSeekSSETestStart + "\n\n" + deepSeekSSETestEnd
+	for _, tc := range []struct {
+		name        string
+		extra       map[string]any
+		userID      int64
+		platform    string
+		accountType string
+		repair      bool
+	}{
+		{"existing automatic default", nil, 0, PlatformDeepseek, AccountTypeAPIKey, true},
+		{"explicit false", map[string]any{deepSeekChatPreludeRepairKey: false}, 1042, PlatformDeepseek, AccountTypeAPIKey, false},
+		{"invalid flag", map[string]any{deepSeekChatPreludeRepairKey: "true"}, 1042, PlatformDeepseek, AccountTypeAPIKey, false},
+		{"account enabled", map[string]any{deepSeekChatPreludeRepairKey: true}, 1042, PlatformDeepseek, AccountTypeAPIKey, true},
+		{"scoped owner", map[string]any{deepSeekChatPreludeRepairUserIDKey: "1042"}, 1042, PlatformDeepseek, AccountTypeAPIKey, true},
+		{"other owner no automatic fallback", map[string]any{deepSeekChatPreludeRepairKey: true, deepSeekChatPreludeRepairUserIDKey: "1042"}, 1043, PlatformDeepseek, AccountTypeAPIKey, false},
+		{"null selector no automatic fallback", map[string]any{deepSeekChatPreludeRepairKey: true, deepSeekChatPreludeRepairUserIDKey: nil}, 1042, PlatformDeepseek, AccountTypeAPIKey, false},
+		{"anonymous no automatic fallback", map[string]any{deepSeekChatPreludeRepairUserIDKey: "1042"}, 0, PlatformDeepseek, AccountTypeAPIKey, false},
+		{"OpenAI compatible opt in", map[string]any{deepSeekChatPreludeRepairKey: true}, 1042, PlatformOpenAI, AccountTypeAPIKey, true},
+		{"other platform remains unchanged", map[string]any{deepSeekChatPreludeRepairKey: true}, 1042, PlatformGemini, AccountTypeAPIKey, false},
+		{"other account type remains unchanged", map[string]any{deepSeekChatPreludeRepairKey: true}, 1042, PlatformDeepseek, AccountTypeUpstream, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := deepSeekSSETestAccount()
+			a.Extra, a.Platform, a.Type = tc.extra, tc.platform, tc.accountType
+			req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+			req = req.WithContext(context.WithValue(req.Context(), ctxkey.UserID, tc.userID))
+			s := newDeepSeekChatSSEPrefixScanner(bufio.NewScanner(strings.NewReader(broken)), a, "deepseek-flash", req)
+			var out strings.Builder
+			for s.Scan() {
+				out.WriteString(s.Text() + "\n")
+			}
+			require.NoError(t, s.Err())
+			want := broken
+			if tc.repair {
+				want = deepSeekSSETestStart + "\n\n" + deepSeekSSETestEnd
+			}
+			require.Equal(t, want, out.String())
+			_, err := strictChatPreludeEvents(out.String())
+			if tc.repair {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+			}
+		})
+	}
 }
 
 func TestDeepSeekChatSSERawStreamEventJSONAndUsage(t *testing.T) {
