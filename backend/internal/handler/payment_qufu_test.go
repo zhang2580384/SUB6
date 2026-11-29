@@ -5,12 +5,30 @@ package handler
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/payment"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
+
+func TestQufuWebhookRejectsOversizedBodyBeforeProviderLookup(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		t.Run(method, func(t *testing.T) {
+			body := "orderNo=fixture&padding=" + strings.Repeat("a", maxWebhookBodySize)
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(method, "/api/v1/payment/webhook/qufu", strings.NewReader(body))
+			if method == http.MethodGet {
+				c.Request.URL.RawQuery = body
+			}
+			// A nil service proves the full input is rejected before order lookup.
+			(&PaymentWebhookHandler{}).QufuNotify(c)
+			require.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
+		})
+	}
+}
 
 func TestQufuWebhookUsesUnambiguousMerchantOrderNumber(t *testing.T) {
 	t.Parallel()
