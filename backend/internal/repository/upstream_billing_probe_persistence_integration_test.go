@@ -381,6 +381,13 @@ func TestProxyIdentityUpdateInvalidatesProbeAndRejectsInFlightSnapshot(t *testin
 
 			proxyToUpdate, err := proxyRepo.GetByID(ctx, proxy.ID)
 			require.NoError(t, err)
+			// The integration database can contain committed notifications from
+			// earlier cases. Keep one here so isolation is also checked when this
+			// test runs alone; only notifications emitted by this update count.
+			require.NoError(t, enqueueSchedulerOutbox(ctx, tx, service.SchedulerOutboxEventAccountBulkChanged, nil, nil,
+				map[string]any{"account_ids": []int64{-1}}))
+			var previousOutboxID int64
+			require.NoError(t, scanSingleRow(ctx, tx, `SELECT COALESCE(MAX(id), 0) FROM scheduler_outbox`, nil, &previousOutboxID))
 			proxyToUpdate.Host = "new.example"
 			require.NoError(t, proxyRepo.Update(ctx, proxyToUpdate))
 
@@ -404,8 +411,8 @@ func TestProxyIdentityUpdateInvalidatesProbeAndRejectsInFlightSnapshot(t *testin
 			rows, err := tx.QueryContext(ctx, `
 				SELECT COUNT(*), COALESCE(MAX(payload::text), '')
 				FROM scheduler_outbox
-				WHERE event_type = $1
-			`, service.SchedulerOutboxEventAccountBulkChanged)
+				WHERE event_type = $1 AND id > $2
+			`, service.SchedulerOutboxEventAccountBulkChanged, previousOutboxID)
 			require.NoError(t, err)
 			require.True(t, rows.Next())
 			var (
