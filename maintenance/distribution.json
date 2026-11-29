@@ -3,9 +3,10 @@
   "target": "linux/amd64",
   "upstream_version": "0.2.25",
   "upstream_commit": "348997267d756eab5729bb6b78a275a15d18796a",
-  "migrations_fingerprint": "63ce16fa855d9f331372aada34df859275777becb181535372c8abec25cf481b",
+  "migrations_fingerprint": "ccc90bf7be20f89e36b597bd1c6fe46a6d1a3531388b77eea4a9a1cb7a79f8f9",
   "controller_protocol": 2,
   "deployment_probe_protocol": 1,
-  "online_migration_plan": "usage-platform-v1",
-  "upgrade_guide": "maintenance/UPGRADE-v0.1.19.md"
+  "online_migration_plan": "",
+  "upgrade_guide": "maintenance/2026-11-29-monitor-email-subscriptions.md",
+  "rolling_compatible": false
 }

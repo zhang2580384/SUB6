@@ -115,6 +115,7 @@ def main():
             assert c.config['database_migrations_fingerprint'] == controller.PLATFORM_SCHEMA
             assert c.config['current']['migrations_fingerprint'] == controller.PLATFORM_BASE
             c.verify_platform_schema()
+            assert sql("select count(*) from schema_migrations where substring(filename from '^[0-9]+')::int > 344") == '0', 'Approved fixture must not contain later unreviewed migrations'
             # The exact stable reader accepts the expanded schema and retains all ledger entries.
             run([stable, '--migrate-only', '--migration-timeout=5m'], env=env)
             c.prepare_schema({'migrations_fingerprint': controller.PLATFORM_BASE,

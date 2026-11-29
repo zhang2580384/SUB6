@@ -186,6 +186,13 @@ func RegisterUserRoutes(
 		}
 
 		// The two group-statistics views have separate user gates and share one rollup store.
+		// Preferences are account-owned; removal stays available when monitoring is off.
+		if h.ChannelMonitorV2 != nil {
+			subscriptions := authenticated.Group("/monitor-subscriptions", panelRateLimiter.Heavy())
+			subscriptions.GET("", h.ChannelMonitorV2.ListSubscriptions)
+			subscriptions.PUT("/:group_id", h.ChannelMonitorV2.SaveSubscription)
+			subscriptions.DELETE("/:group_id", h.ChannelMonitorV2.DeleteSubscription)
+		}
 		monitorV2 := authenticated.Group("/channel-monitor-v2", panelRateLimiter.Heavy(), channelMonitorModeV2Guard(settingService))
 		registerGroupStatisticsReads(monitorV2, h.ChannelMonitorV2, false, false)
 		monitorV4 := authenticated.Group("/channel-monitor-v4", panelRateLimiter.Heavy(), channelMonitorModeGuard(settingService, service.ChannelMonitorRuntime.V4Active))

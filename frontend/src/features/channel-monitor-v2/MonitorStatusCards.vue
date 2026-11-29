@@ -21,6 +21,7 @@
                 <span v-if="row.group_rate_multiplier != null" class="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-gray-500 dark:bg-dark-700 dark:text-gray-400">{{ t('channelMonitorV2.cards.groupRate', { value: row.group_rate_multiplier.toFixed(2) }) }}</span>
               </div>
             </div>
+            <MonitorSubscriptionBell v-if="subscriptionsEnabled && row.group_id" :group-id="row.group_id" :group-name="row.group_name || `#${row.group_id}`" :subscription="subscriptions[row.group_id]" :loading="subscriptionsLoading" :load-error="subscriptionsError" @saved="saveSubscription" @retry="loadSubscriptions" />
             <span v-if="idleCheck(row)" class="shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold" :class="healthBadge[probeHealth[idleCheck(row)!.result.verdict]]" :title="`${idleCheck(row)!.model} · ${dateTime(idleCheck(row)!.result.checked_at)}`" data-testid="card-check-status">{{ t(`channelMonitorV2.cards.check.${idleCheck(row)!.result.verdict}`) }} · {{ time(idleCheck(row)!.result.checked_at) }}</span>
             <span v-else class="shrink-0 rounded-full px-2 py-1 text-[10px] font-semibold" :class="healthBadge[row.health.overall]">{{ t(`channelMonitorV2.cards.health.${row.health.overall}`) }}</span>
           </header>
@@ -116,14 +117,34 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import MonitorSubscriptionBell from './MonitorSubscriptionBell.vue'
+import { monitorSubscriptionsApi, type MonitorSubscription } from '@/api/monitorSubscriptions'
 import type { MonitorCandyResult, MonitorCoverage, MonitorMatrixBucket, MonitorMatrixRow, MonitorRange } from '@/api/channelMonitorV2'
 import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 import { formatMonitorBucket, formatMonitorMs, formatMonitorPercent } from './monitorFormat'
 import { candyDisplayState, candyHistoryLimit, candyHistorySlots, hasMonitorSamples, highWindowCache, MONITOR_CARD_SLOT_COUNT, monitorCandyHistories, monitorCardTimeline, monitorCardTimelineMode, type MonitorCardTimelineMode } from './monitorCards'
 
-const props = withDefaults(defineProps<{ items: MonitorMatrixRow[]; range?: MonitorRange; coverage?: MonitorCoverage; countdown: number; loading: boolean; now: number; platformOrder?: string[]; timelineMode?: MonitorCardTimelineMode; selectedModels?: string[]; statisticsVersion?: 'v2' | 'v4' }>(), { range: '90m' })
+const props = withDefaults(defineProps<{ items: MonitorMatrixRow[]; range?: MonitorRange; coverage?: MonitorCoverage; countdown: number; loading: boolean; now: number; platformOrder?: string[]; timelineMode?: MonitorCardTimelineMode; selectedModels?: string[]; statisticsVersion?: 'v2' | 'v4'; subscriptionsEnabled?: boolean }>(), { range: '90m' })
 const { t, locale } = useI18n()
+const subscriptions = ref<Record<number, MonitorSubscription>>({})
+const subscriptionsLoading = ref(false)
+const subscriptionsError = ref(false)
+async function loadSubscriptions() {
+  subscriptionsLoading.value = true
+  subscriptionsError.value = false
+  try {
+    const rows = await monitorSubscriptionsApi.list()
+    subscriptions.value = Object.fromEntries(rows.map(row => [row.group_id, row]))
+  } catch {
+    subscriptionsError.value = true
+  } finally { subscriptionsLoading.value = false }
+}
+function saveSubscription(groupId: number, value: MonitorSubscription | null) {
+  if (value) subscriptions.value[groupId] = value
+  else delete subscriptions.value[groupId]
+}
+watch(() => props.subscriptionsEnabled, enabled => { if (enabled) void loadSubscriptions() }, { immediate: true })
 type TrafficBar = ReturnType<typeof monitorCardTimeline>[number]
 type CardDetail = { kind: 'traffic'; row: MonitorMatrixRow; bar: TrafficBar } | { kind: 'candy'; row: MonitorMatrixRow; result: MonitorCandyResult; model: string; effort: string }
 const timelineMode = computed(() => monitorCardTimelineMode(props.timelineMode))

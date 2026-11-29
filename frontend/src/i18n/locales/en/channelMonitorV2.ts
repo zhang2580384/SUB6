@@ -1,7 +1,25 @@
 /** Channel Monitor V2 (user + admin passive monitor UI) */
 export default {
   channelMonitorV2: {
-    v4Title: 'Channel status · V4 statistics',
+    subscription: {
+      "title": "Email subscription",
+      "subscribe": "Subscribe to email alerts for {group}",
+      "manage": "Manage email alerts for {group}",
+      "active": "Subscribed · Manage",
+      "description": "Notifications go to your account email. Select one or more options and save.",
+      "warning": "1. Yellow sample warning",
+      "warningHint": "Email after two consecutive yellow sample cells, once per incident.",
+      "critical": "2. Confirmed outage and recovery",
+      "criticalHint": "After two consecutive red cells, send one test request. Email only if it fails or returns an abnormal answer, then notify again when sampling turns green.",
+      "price": "3. Group pricing changes",
+      "priceHint": "Email when the group pricing configuration or your group multiplier changes.",
+      "period": "Runs from saving until you unsubscribe. Alerts use completed five-minute sample cells, regardless of the page time range. Missing data is not an outage.",
+      "unsubscribe": "Unsubscribe",
+      "loadError": "Could not load subscriptions. Retry before making changes.",
+      "retry": "Retry",
+      "saveError": "Could not save. Please try again."
+},
+    v4Title: 'Channel status',
     v4Preview: 'Preview V4 statistics',
     "cards": {
         "bucketDetails": "Samples in this time window",
