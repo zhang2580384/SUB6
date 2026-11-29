@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "distribution": "SUB6",
-  "version": "0.1.20",
+  "version": "0.1.21",
   "upstream": {
     "url": "https://github.com/ranxi2001/sub2api.git",
     "branch": "production",
@@ -33,12 +33,17 @@
     "container_images": true,
     "managed_upgrade_mode": "protocol-2 reviewed plan; exact final build-info and successful preflight required",
     "container_distribution": "release docker-save archive; no registry push",
-    "source_target": "v0.1.20",
+    "source_target": "v0.1.21",
     "last_verified_release_before_preparation": {
       "tag": "v0.1.19",
       "commit": "6b96c6e03df0692de41c6ca139c43ddfc278e290"
     },
-    "release_evidence": "Use the matching formal release and build-info.json to identify published assets."
+    "release_evidence": "Use the matching formal release and build-info.json to identify published assets.",
+    "preserved_unreleased_tag": {
+      "tag": "v0.1.20",
+      "commit": "4a20bf05546c15dd0bf290407f7c01a6e00865e6",
+      "reason": "Tag was created before PR13 was added; no installation assets were formally released for this tag."
+    }
   },
   "feature_update": {
     "version": "0.1.6",
@@ -98,7 +103,7 @@
     "scope": "Selected backports on the existing distribution baseline. The whole observed upstream branch is held for separate review."
   },
   "candidate": {
-    "version": "0.1.20",
+    "version": "0.1.21",
     "state": "Integrated source candidate; final exact-commit qualification required",
     "base_public_commit": "6b96c6e03df0692de41c6ca139c43ddfc278e290",
     "upstream_repository": "https://github.com/Wei-Shaw/sub2api.git",
@@ -112,7 +117,13 @@
     "reviewed_commits": 152,
     "reviewed_paths": 201,
     "report": "2026-11-29-weishaw-v026-review.md",
-    "scope": "Selective adaptation; explicit exclusions retained"
+    "scope": "Selective adaptation; explicit exclusions retained",
+    "integration_base_commit": "4a20bf05546c15dd0bf290407f7c01a6e00865e6",
+    "additional_pr": {
+      "number": 13,
+      "head_commit": "932627db046c28159cd0776584049f1574fd20f6",
+      "report": "deepseek-chat-sse.md"
+    }
   },
   "previous_candidate": {
     "version": "0.1.19",

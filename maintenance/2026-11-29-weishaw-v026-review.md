@@ -12,6 +12,7 @@ PR heads reviewed for this integration:
 | --- | --- | --- |
 | #12 | `0e56f9c71f7872fb81d74460d09d623aab5a7296` | Current user/group access checked when saving, evaluating and delivering. Recipient comes from the user account. PostgreSQL coordinates the event outbox. New schema is deliberately ineligible for automatic rolling upgrade. |
 | #10 | `99d29b6206449f00a73d320fcb6c13980df1faf6` | Strict callback fields and signatures, independent signed query, immutable order snapshot, exact amounts, conditional status changes and existing fulfillment lease/redeem deduplication. Oversized webhook truncation fixed during integration. |
+| #13 | `932627db046c28159cd0776584049f1574fd20f6` | Complete-event lookahead replays ambiguous input and transport errors. Explicit scope uses authenticated API-key ownership and suppresses fallback for other users or invalid settings. Adds focused race coverage without dependency, schema or updater changes. |
 | #6 | `62a8b4903412aa96810a6f9c94261fd13f704199` | Original source labels are not authenticated host provenance. Adaptation explicitly labels the content as client supplied and not human approval; ordinary API user-message authority and separate saved-response ownership checks still apply. |
 
 ## Adaptation decisions

@@ -1,5 +1,5 @@
 {
-  "version": "0.1.20",
+  "version": "0.1.21",
   "target": "linux/amd64",
   "upstream_version": "0.2.26",
   "upstream_commit": "9494105c7e350937a61bd78b3f913a5a10867f58",
@@ -7,6 +7,6 @@
   "controller_protocol": 2,
   "deployment_probe_protocol": 1,
   "online_migration_plan": "",
-  "upgrade_guide": "maintenance/UPGRADE-v0.1.20.md",
+  "upgrade_guide": "maintenance/UPGRADE-v0.1.21.md",
   "rolling_compatible": false
 }
