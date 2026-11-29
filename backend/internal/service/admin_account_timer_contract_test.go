@@ -12,10 +12,11 @@ import (
 // update capabilities must receive an ordinary-edit context, never a manual switch.
 type accountTimerEditContractRepo struct {
 	AccountRepository
-	loaded        Account
-	current       Account
-	reads         int
-	updateContext context.Context
+	loaded         Account
+	current        Account
+	reads          int
+	updateContext  context.Context
+	billingUpdates int
 }
 
 func (r *accountTimerEditContractRepo) GetByID(context.Context, int64) (*Account, error) {
@@ -34,7 +35,10 @@ func (r *accountTimerEditContractRepo) Update(ctx context.Context, a *Account) e
 
 type accountTimerBillingEditContractRepo struct{ *accountTimerEditContractRepo }
 
-func (r *accountTimerBillingEditContractRepo) UpdateWithAccountBillingSettings(ctx context.Context, a *Account, _ *bool, _ *bool, _ *float64) error {
+var _ AccountBillingSettingsRepository = (*accountTimerBillingEditContractRepo)(nil)
+
+func (r *accountTimerBillingEditContractRepo) UpdateWithAccountBillingSettings(ctx context.Context, a *Account, _ AccountBillingSettingsUpdate) error {
+	r.billingUpdates++
 	return r.Update(ctx, a)
 }
 
@@ -62,6 +66,11 @@ func TestAccountTimerOrdinaryEditPreservesConcurrentScheduling(t *testing.T) {
 				// Even an inherited switch context cannot turn this DTO into a manual intent.
 				updated, err := svc.UpdateAccount(accounttimer.WithManualIntent(context.Background(), 19), 7, &UpdateAccountInput{Name: "after"})
 				require.NoError(t, err)
+				if billing {
+					require.Equal(t, 1, r.billingUpdates, "billing edits must exercise the billing-settings repository contract")
+				} else {
+					require.Zero(t, r.billingUpdates)
+				}
 				require.Equal(t, "after", updated.Name)
 				require.Equal(t, !loaded, updated.Schedulable)
 				require.NotNil(t, r.updateContext)
