@@ -63,7 +63,10 @@ at-least-once delivery, not a claim of exactly-once email.
 it does not rewrite existing business data or change billing. Existing users
 are not subscribed automatically. It changes the migration fingerprint, so
 the managed updater needs a separately reviewed/approved transition before
-production adoption. This PR does not modify the updater policy or deploy.
+production adoption. The candidate distribution records the actual new schema fingerprint and
+explicitly sets `rolling_compatible=false` with no online migration plan. The
+controller's approved transitions remain unchanged; its eligibility test still
+rejects this candidate as `migration_review_required`. This PR does not deploy.
 
 Use the installation's existing SMTP configuration. A rollback can run the
 previous application with these unused additive tables retained; preserve
@@ -71,6 +74,12 @@ the database and pending outbox before any later table removal. No production
 database, service, DNS, firewall, balance or deployment was changed for this PR.
 
 ## Validation and publication review
+
+The first CI distribution job rejected the stale baseline migration fingerprint.
+The follow-up records the reviewed additive schema in build metadata and marks
+these artifacts ineligible for automatic rolling upgrades. No migration check
+is skipped and no controller transition is added. Metadata/controller regressions
+verify the rejection. The initial failed CI remains visible for review.
 
 - Frontend ESLint, TypeScript checking and Vite production build passed.
 - Full frontend suite: 595 files, 5,859 passed tests, 53 existing skips.

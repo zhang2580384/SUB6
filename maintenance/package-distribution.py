@@ -19,6 +19,17 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def managed_upgrade_contract(policy):
+    contract = {key: policy[key] for key in ('controller_protocol', 'deployment_probe_protocol',
+                'migrations_fingerprint', 'online_migration_plan', 'upgrade_guide')}
+    compatible = policy.get('rolling_compatible', True)
+    if type(compatible) is not bool:
+        raise ValueError('rolling_compatible must be a boolean')
+    contract.update(rolling_compatible=compatible, installation_mode=(
+        'managed-reviewed-online' if compatible else 'manual-schema-review-required'))
+    return contract
+
+
 def run(*args, capture=False):
     result = subprocess.run(args, cwd=ROOT, check=True,
                             stdout=subprocess.PIPE if capture else None,
@@ -131,9 +142,7 @@ def main():
         run('git', '-c', 'tar.umask=0022', 'archive', '--format=tar.gz', '--prefix=sub6-' + version + '/',
             '-o', str(out / source_name), commit)
         binary = out / 'sub6-linux-amd64'
-        contract = {key: policy[key] for key in ('controller_protocol', 'deployment_probe_protocol',
-                    'migrations_fingerprint', 'online_migration_plan', 'upgrade_guide')}
-        contract.update(rolling_compatible=True, installation_mode='managed-reviewed-online')
+        contract = managed_upgrade_contract(policy)
         metadata = dict(distribution='SUB6', version=version, source_repository='https://github.com/zhang2580384/SUB6',
                         source_commit=commit, source_tree=tree, commit_date=date,
                         upstream_version=policy['upstream_version'], upstream_commit=policy['upstream_commit'],

@@ -34,6 +34,8 @@ jobs:
       - run: pnpm --dir frontend run lint:check
       - run: pnpm --dir frontend run build
       - run: pnpm --dir frontend exec vitest run --maxWorkers=2 --minWorkers=1
+      - name: Distribution migration eligibility tests
+        run: python3 -m unittest discover -s maintenance -p test_package_distribution.py -v
       - name: Managed rolling updater safety tests
         run: python3 -m unittest discover -s deploy/managed-updater -p test_controller.py -v
       - name: Install real Redis for cross-node history regressions
