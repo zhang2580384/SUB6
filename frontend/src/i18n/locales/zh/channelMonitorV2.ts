@@ -1,7 +1,25 @@
 /** Channel Monitor V2 (user + admin passive monitor UI) */
 export default {
   channelMonitorV2: {
-    v4Title: '渠道状态 · V4 统计',
+    subscription: {
+      "title": "邮件订阅",
+      "subscribe": "订阅 {group} 的邮件通知",
+      "manage": "管理 {group} 的邮件订阅",
+      "active": "已订阅 · 点击管理",
+      "description": "提醒发送至本账号邮箱。可勾选多项，保存后生效。",
+      "warning": "1. 黄色采样提醒",
+      "warningHint": "时段内采样详情连续两格黄色时发送邮件，同一次异常不重复提醒。",
+      "critical": "2. 红色异常与恢复提醒",
+      "criticalHint": "连续两格红色后，额外发送一次请求；确认不通或返回异常才发邮件。恢复绿色后再次通知。",
+      "price": "3. 分组价格变动",
+      "priceHint": "分组定价配置或本账号的分组倍率变动时发送邮件。",
+      "period": "从保存时开始持续订阅，直到取消。异常判断使用已完成的 5 分钟采样格，不受页面时间范围影响；无数据不算异常。",
+      "unsubscribe": "取消订阅",
+      "loadError": "订阅状态加载失败，请重试后操作。",
+      "retry": "重试",
+      "saveError": "保存失败，请稍后重试。"
+},
+    v4Title: '渠道状态',
     v4Preview: '预览 V4 统计',
     "cards": {
         "bucketDetails": "时段内采样详情",

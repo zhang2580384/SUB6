@@ -196,7 +196,7 @@
           </div>
           </template>
           <template v-else>
-            <span class="ml-3 text-xs text-gray-500 dark:text-gray-400">{{ t(statisticsVersion === 'v4' ? 'channelMonitorV2.cards.v4Source' : 'channelMonitorV2.cards.passive') }}</span>
+            <span v-if="statisticsVersion !== 'v4'" class="ml-3 text-xs text-gray-500 dark:text-gray-400">{{ t('channelMonitorV2.cards.passive') }}</span>
             <button v-if="hasDimensionFilter" class="btn btn-ghost btn-sm" @click="clearDimensions">{{ t('channelMonitorV2.clearFilters') }}</button>
             <span v-if="snapshot && hasMonitorSamples(snapshot.metrics)" class="ml-auto hidden text-xs text-gray-500 dark:text-gray-400 md:inline">{{ t('channelMonitorV2.cards.availability') }} {{ formatPercent(1 - snapshot.metrics.error_rate) }} · {{ t('channelMonitorV2.cards.cache') }} {{ formatPercent(snapshot.metrics.cache_rate) }}</span>
           </template>
@@ -215,6 +215,7 @@
         :timeline-mode="cardTimelineMode"
         :selected-models="filter.models"
         :statistics-version="statisticsVersion"
+        subscriptions-enabled
       />
       <template v-else>
       <!-- Overview KPI: success · TTFT · tokens/s(optional) · cache · (+ RPM when throughput visible) -->

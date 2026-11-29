@@ -158,6 +158,11 @@ jobs:
           go test -p 2 -race -tags integration ./internal/repository
           -run '^(TestUsagePlatform|TestUsageReasoningEffort|TestSUB6V016Upgrade|TestHTTP2|TestOAuth429|TestUsageBillingRepositoryApply_SettlesSoftDeletedAPIKey)'
           -count=1 -v -timeout=10m
+      - name: Monitor subscription persistence, deduplication and delivery
+        working-directory: backend
+        env:
+          SUB6_MONITOR_TEST_POSTGRES_DSN: 'host=127.0.0.1 port=5432 dbname=sub6_test user=sub6_test password=sub6-test-only sslmode=disable TimeZone=UTC'
+        run: go test -p 2 -race -tags monitor_integration ./internal/repository -run '^TestMonitorSubscriptionPostgres$' -count=1 -v -timeout=5m
       - name: Monitor probe history and optional cache rates
         working-directory: backend
         run: go test -p 2 -race -tags integration ./internal/repository -run '^TestChannelMonitorV2Candy(PersistenceAndClaims|Latest100PerActiveConfig)$' -count=1 -timeout=5m

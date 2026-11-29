@@ -462,11 +462,14 @@ func ChannelMonitorV2BootstrapProgress(now, coveredFrom time.Time, hasData bool)
 }
 
 type ChannelMonitorV2Service struct {
-	candy    *ChannelMonitorV2CandyService
-	repo     ChannelMonitorV2Repository
-	settings channelMonitorRuntimeReader
-	now      func() time.Time
+	subscriptions *MonitorSubscriptionService
+	candy         *ChannelMonitorV2CandyService
+	repo          ChannelMonitorV2Repository
+	settings      channelMonitorRuntimeReader
+	now           func() time.Time
 }
+
+func (s *ChannelMonitorV2Service) Subscriptions() *MonitorSubscriptionService { return s.subscriptions }
 
 func NewChannelMonitorV2Service(repo ChannelMonitorV2Repository) *ChannelMonitorV2Service {
 	return &ChannelMonitorV2Service{repo: repo, now: func() time.Time { return time.Now().UTC() }}
