@@ -7,7 +7,9 @@ import (
 	"html"
 	"log/slog"
 	"net/mail"
+	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,14 +37,33 @@ type MonitorSubscription struct {
 }
 
 type MonitorSubscriptionState struct {
-	LastSlot  time.Time `json:"last_slot"`
-	Alert     string    `json:"alert"`
-	PriceHash string    `json:"price_hash"`
+	LastSlot   time.Time          `json:"last_slot"`
+	Alert      string             `json:"alert"`
+	PriceHash  string             `json:"price_hash"`
+	PriceRates *MonitorPriceRates `json:"price_rates,omitempty"`
+}
+
+type MonitorPriceRates struct {
+	Group     float64 `json:"group"`
+	Effective float64 `json:"effective"`
+}
+
+type MonitorPriceSnapshot struct {
+	Hash      string
+	GroupName string
+	Rates     MonitorPriceRates
+}
+
+type MonitorPriceChange struct {
+	GroupName string             `json:"group_name"`
+	Before    *MonitorPriceRates `json:"before,omitempty"`
+	After     MonitorPriceRates  `json:"after"`
 }
 
 type MonitorSubscriptionEvent struct {
-	Kind string
-	At   time.Time
+	Kind        string
+	At          time.Time
+	PriceChange *MonitorPriceChange
 }
 
 // State and outbox inserts commit together. Callbacks must not log message bodies
@@ -54,7 +75,7 @@ type MonitorSubscriptionRepository interface {
 	DeleteMonitorSubscription(context.Context, int64, int64) error
 	MonitorSubscriptionGroups(context.Context) ([]int64, error)
 	ProcessMonitorSubscriptions(context.Context, int64, func(*MonitorSubscription) ([]MonitorSubscriptionEvent, error)) error
-	MonitorPriceHash(context.Context, int64, int64) (string, error)
+	MonitorPriceSnapshot(context.Context, int64, int64) (MonitorPriceSnapshot, error)
 	ConfirmMonitorFailure(context.Context, int64, time.Time, func() (bool, error)) (bool, error)
 	DeliverMonitorEmail(context.Context, func(context.Context, MonitorSubscription, MonitorSubscriptionEvent) error) (bool, error)
 }
@@ -69,6 +90,11 @@ type monitorSubscriptionMailer interface {
 	SendEmail(context.Context, string, string, string) error
 }
 
+type monitorSubscriptionSettings interface {
+	channelMonitorRuntimeReader
+	GetFrontendURL(context.Context) string
+}
+
 type MonitorSubscriptionService struct {
 	repo     MonitorSubscriptionRepository
 	monitor  *ChannelMonitorV2Service
@@ -76,7 +102,7 @@ type MonitorSubscriptionService struct {
 	access   monitorSubscriptionAccess
 	users    monitorSubscriptionUsers
 	mail     monitorSubscriptionMailer
-	settings channelMonitorRuntimeReader
+	settings monitorSubscriptionSettings
 	now      func() time.Time
 	mu       sync.Mutex
 	cancel   context.CancelFunc
@@ -148,11 +174,11 @@ func (s *MonitorSubscriptionService) Save(ctx context.Context, userID, groupID i
 	if _, _, err := s.allowed(ctx, userID, groupID); err != nil {
 		return nil, err
 	}
-	hash, err := s.repo.MonitorPriceHash(ctx, userID, groupID)
+	price, err := s.repo.MonitorPriceSnapshot(ctx, userID, groupID)
 	if err != nil {
 		return nil, err
 	}
-	sub := MonitorSubscription{MonitorSubscriptionOptions: opts, UserID: userID, GroupID: groupID, SubscribedAt: s.now().UTC(), State: MonitorSubscriptionState{PriceHash: hash}}
+	sub := MonitorSubscription{MonitorSubscriptionOptions: opts, UserID: userID, GroupID: groupID, SubscribedAt: s.now().UTC(), State: MonitorSubscriptionState{PriceHash: price.Hash, PriceRates: &price.Rates}}
 	if err := s.repo.SaveMonitorSubscription(ctx, sub); err != nil {
 		return nil, err
 	}
@@ -368,14 +394,15 @@ func (s *MonitorSubscriptionService) processGroup(ctx context.Context, groupID i
 		}
 		events := []MonitorSubscriptionEvent{}
 		if sub.Price {
-			hash, err := s.repo.MonitorPriceHash(ctx, sub.UserID, groupID)
+			price, err := s.repo.MonitorPriceSnapshot(ctx, sub.UserID, groupID)
 			if err != nil {
 				return nil, err
 			}
-			if sub.State.PriceHash != "" && sub.State.PriceHash != hash {
-				events = append(events, MonitorSubscriptionEvent{Kind: "price", At: now})
+			if sub.State.PriceHash != "" && sub.State.PriceHash != price.Hash {
+				events = append(events, MonitorSubscriptionEvent{Kind: "price", At: now, PriceChange: &MonitorPriceChange{GroupName: price.GroupName, Before: sub.State.PriceRates, After: price.Rates}})
 			}
-			sub.State.PriceHash = hash
+			sub.State.PriceHash = price.Hash
+			sub.State.PriceRates = &price.Rates
 		}
 		if matrix == nil {
 			return events, nil
@@ -461,7 +488,73 @@ func (s *MonitorSubscriptionService) deliver(ctx context.Context, sub MonitorSub
 	title, detail := monitorSubscriptionMessage(event.Kind, sub.Locale)
 	name := html.EscapeString(group.Name)
 	body := fmt.Sprintf("<h2>%s</h2><p>%s</p><p>%s</p><p>%s UTC</p><p>%s</p>", html.EscapeString(title), name, html.EscapeString(detail), event.At.UTC().Format("2006-01-02 15:04"), html.EscapeString(map[bool]string{true: "可在渠道状态页点击分组铃铛修改或取消订阅。", false: "Manage or cancel this subscription using the group bell on the channel status page."}[sub.Locale == "zh"]))
+	if event.Kind == "price" {
+		body = monitorPriceEmailBody(group.Name, event, sub.Locale, s.settings.GetFrontendURL(ctx))
+	}
 	return s.mail.SendEmail(ctx, user.Email, "SUB6 · "+title, body)
+}
+
+func monitorPriceEmailBody(name string, event MonitorSubscriptionEvent, locale, site string) string {
+	zh := locale != "en"
+	text := func(cn, en string) string {
+		if zh {
+			return cn
+		}
+		return en
+	}
+	_, detail := monitorSubscriptionMessage("price", locale)
+	lines := []string{}
+	if change := event.PriceChange; change != nil {
+		name = change.GroupName
+		format := func(value float64) string { return strconv.FormatFloat(value, 'f', -1, 64) }
+		transition := func(before *float64, after float64) string {
+			if before == nil {
+				return text("未记录", "not recorded") + "→" + format(after)
+			}
+			if *before == after {
+				return format(after) + text("（未变）", " (unchanged)")
+			}
+			return format(*before) + "→" + format(after)
+		}
+		var groupBefore, effectiveBefore *float64
+		if change.Before != nil {
+			groupBefore, effectiveBefore = &change.Before.Group, &change.Before.Effective
+		}
+		lines = append(lines, text("当前分组倍率：", "Current group multiplier: ")+transition(groupBefore, change.After.Group))
+		if change.After.Effective != change.After.Group || (change.Before != nil && change.Before.Effective != change.Before.Group) {
+			lines = append(lines, text("本账号生效倍率：", "Effective multiplier for your account: ")+transition(effectiveBefore, change.After.Effective))
+		}
+		if change.Before == nil {
+			lines = append(lines, text("历史倍率未记录，以上为本次检测到的倍率。", "No previous multiplier was recorded; the values above were observed for this event."))
+		} else if *change.Before == change.After {
+			lines = append(lines, text("分组其他定价配置已变动，请查看当前价格。", "Other group pricing settings changed; please check current prices."))
+		}
+	} else {
+		lines = append(lines, detail)
+	}
+	var body strings.Builder
+	body.WriteString("<h3>" + html.EscapeString(name) + "</h3>")
+	for _, line := range lines {
+		body.WriteString("<p>" + html.EscapeString(line) + "</p>")
+	}
+	if target := monitorSubscriptionSiteURL(site); target != "" {
+		body.WriteString("<p>" + text("请及时关注渠道状态：", "Please check channel status: ") + `<a href="` + html.EscapeString(target) + `">` + text("当前站点", "Current site") + "</a></p>")
+	} else {
+		body.WriteString("<p>" + text("请及时关注渠道状态：请登录当前站点查看。", "Please sign in to the current site to check channel status.") + "</p>")
+	}
+	body.WriteString("<p>" + event.At.UTC().Format("2006-01-02 15:04") + " UTC</p><p>" + text("可在渠道状态页点击分组铃铛修改或取消订阅。", "Manage or cancel this subscription using the group bell on the channel status page.") + "</p>")
+	return body.String()
+}
+
+func monitorSubscriptionSiteURL(site string) string {
+	u, err := url.Parse(strings.TrimSpace(site))
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil || u.Opaque != "" {
+		return ""
+	}
+	u.Path = strings.TrimRight(u.Path, "/") + "/monitor"
+	u.RawPath, u.RawQuery, u.Fragment = "", "", ""
+	u.ForceQuery = false
+	return u.String()
 }
 
 func monitorSubscriptionMessage(kind, locale string) (string, string) {

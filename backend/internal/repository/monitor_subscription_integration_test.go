@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -167,5 +168,74 @@ func TestMonitorSubscriptionPostgres(t *testing.T) {
 		require.NoError(t, repo.DeleteMonitorSubscription(ctx, uid, gid))
 		require.NoError(t, db.QueryRow(`SELECT count(*) FROM monitor_email_outbox WHERE user_id=$1`, uid).Scan(&count))
 		require.Zero(t, count)
+	})
+	t.Run("price snapshots survive later edits and SMTP retry", func(t *testing.T) {
+		_, err := db.Exec(`UPDATE groups SET rate_multiplier=0.36 WHERE id=$1`, gid)
+		require.NoError(t, err)
+		before, err := repo.MonitorPriceSnapshot(ctx, uid, gid)
+		require.NoError(t, err)
+		require.Equal(t, .36, before.Rates.Group)
+		require.Equal(t, .5, before.Rates.Effective, "user override replaces group rate")
+		public, err := repo.MonitorPriceSnapshot(ctx, other, gid)
+		require.NoError(t, err)
+		require.Equal(t, .36, public.Rates.Effective, "another user does not inherit this override")
+		sub.State = service.MonitorSubscriptionState{PriceHash: before.Hash, PriceRates: &before.Rates}
+		require.NoError(t, repo.SaveMonitorSubscription(ctx, sub))
+		_, err = db.Exec(`UPDATE groups SET rate_multiplier=0.35 WHERE id=$1`, gid)
+		require.NoError(t, err)
+		after, err := repo.MonitorPriceSnapshot(ctx, uid, gid)
+		require.NoError(t, err)
+		require.NotEqual(t, before.Hash, after.Hash)
+		priceEvent := service.MonitorSubscriptionEvent{Kind: "price", At: now, PriceChange: &service.MonitorPriceChange{GroupName: after.GroupName, Before: &before.Rates, After: after.Rates}}
+		require.NoError(t, repo.ProcessMonitorSubscriptions(ctx, gid, func(s *service.MonitorSubscription) ([]service.MonitorSubscriptionEvent, error) {
+			s.State.PriceHash, s.State.PriceRates = after.Hash, &after.Rates
+			return []service.MonitorSubscriptionEvent{priceEvent}, nil
+		}))
+		// A second event arrives before the first mail is delivered.
+		_, err = db.Exec(`UPDATE groups SET rate_multiplier=0.34 WHERE id=$1`, gid)
+		require.NoError(t, err)
+		latest, err := repo.MonitorPriceSnapshot(ctx, uid, gid)
+		require.NoError(t, err)
+		nextEvent := service.MonitorSubscriptionEvent{Kind: "price", At: now.Add(time.Minute), PriceChange: &service.MonitorPriceChange{GroupName: latest.GroupName, Before: &after.Rates, After: latest.Rates}}
+		require.NoError(t, repo.ProcessMonitorSubscriptions(ctx, gid, func(s *service.MonitorSubscription) ([]service.MonitorSubscriptionEvent, error) {
+			s.State.PriceHash, s.State.PriceRates = latest.Hash, &latest.Rates
+			return []service.MonitorSubscriptionEvent{nextEvent}, nil
+		}))
+		freshRepo := &channelMonitorV2Repository{db: db}
+		found, err := freshRepo.DeliverMonitorEmail(ctx, func(_ context.Context, s service.MonitorSubscription, e service.MonitorSubscriptionEvent) error {
+			require.Equal(t, latest.Rates, *s.State.PriceRates)
+			require.Equal(t, priceEvent.PriceChange, e.PriceChange)
+			return errors.New("retry fixture")
+		})
+		require.True(t, found)
+		require.Error(t, err)
+		_, err = db.Exec(`UPDATE monitor_email_outbox SET retry_at=now() WHERE user_id=$1`, uid)
+		require.NoError(t, err)
+		for _, expected := range []service.MonitorSubscriptionEvent{priceEvent, nextEvent} {
+			found, err := freshRepo.DeliverMonitorEmail(ctx, func(_ context.Context, _ service.MonitorSubscription, e service.MonitorSubscriptionEvent) error {
+				require.Equal(t, expected.PriceChange, e.PriceChange)
+				return nil
+			})
+			require.True(t, found)
+			require.NoError(t, err)
+		}
+		// A payload encode failure must roll back both baseline and outbox.
+		require.Error(t, repo.ProcessMonitorSubscriptions(ctx, gid, func(s *service.MonitorSubscription) ([]service.MonitorSubscriptionEvent, error) {
+			s.State.PriceHash = "must-roll-back"
+			return []service.MonitorSubscriptionEvent{{Kind: "price", At: now, PriceChange: &service.MonitorPriceChange{After: service.MonitorPriceRates{Group: math.NaN()}}}}, nil
+		}))
+		own, err := repo.ListMonitorSubscriptions(ctx, uid)
+		require.NoError(t, err)
+		require.Equal(t, latest.Hash, own[0].State.PriceHash)
+		// Pre-upgrade outbox rows have NULL payload and remain consumable.
+		_, err = db.Exec(`INSERT INTO monitor_email_outbox(user_id,group_id,kind,occurred_at) VALUES($1,$2,'price',$3)`, uid, gid, now)
+		require.NoError(t, err)
+		found, err = freshRepo.DeliverMonitorEmail(ctx, func(_ context.Context, _ service.MonitorSubscription, e service.MonitorSubscriptionEvent) error {
+			require.Nil(t, e.PriceChange)
+			return nil
+		})
+		require.True(t, found)
+		require.NoError(t, err)
+		require.NoError(t, repo.DeleteMonitorSubscription(ctx, uid, gid))
 	})
 }

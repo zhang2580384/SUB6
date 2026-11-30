@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,6 +89,7 @@ type subscriptionTestRepo struct {
 	MonitorSubscriptionRepository
 	saved      *MonitorSubscription
 	hash       string
+	price      MonitorPriceSnapshot
 	current    MonitorSubscription
 	events     []MonitorSubscriptionEvent
 	confirmed  bool
@@ -108,8 +110,10 @@ func (r *subscriptionTestRepo) SaveMonitorSubscription(_ context.Context, sub Mo
 	r.saved = &sub
 	return nil
 }
-func (r *subscriptionTestRepo) MonitorPriceHash(context.Context, int64, int64) (string, error) {
-	return r.hash, nil
+func (r *subscriptionTestRepo) MonitorPriceSnapshot(context.Context, int64, int64) (MonitorPriceSnapshot, error) {
+	price := r.price
+	price.Hash = r.hash
+	return price, nil
 }
 
 type subscriptionTestAccess struct{ groups []Group }
@@ -142,6 +146,10 @@ func (m *subscriptionTestMail) SendEmail(_ context.Context, to, subject, body st
 }
 
 type subscriptionTestRuntime struct{}
+
+func (subscriptionTestRuntime) GetFrontendURL(context.Context) string {
+	return "https://site.example.test"
+}
 
 func (subscriptionTestRuntime) GetChannelMonitorRuntime(context.Context) ChannelMonitorRuntime {
 	return ChannelMonitorRuntime{Enabled: true, Mode: "v4"}
@@ -267,4 +275,90 @@ func TestMonitorSubscriptionSoftDeletedRecipientDoesNotBlockDelivery(t *testing.
 	svc.users = subscriptionDeletedUser{}
 	require.NoError(t, svc.deliver(context.Background(), MonitorSubscription{UserID: 3, GroupID: 7}, MonitorSubscriptionEvent{Kind: "price"}))
 	require.Empty(t, mail.to)
+}
+
+func TestMonitorSubscriptionPriceEventsKeepObservedRates(t *testing.T) {
+	ctx := context.Background()
+	svc, repo, access, mail := subscriptionServiceFixture()
+	name := "Claude-kiro【企业正价*高缓】"
+	access.groups[0].Name = name
+	repo.price = MonitorPriceSnapshot{GroupName: name, Rates: MonitorPriceRates{Group: .36, Effective: .36}}
+	sub, err := svc.Save(ctx, 3, 7, MonitorSubscriptionOptions{Price: true, Locale: "zh"})
+	require.NoError(t, err)
+	require.Equal(t, repo.price.Rates, *sub.State.PriceRates)
+	repo.current = *sub
+	cfg, _ := svc.monitor.GetConfig(ctx)
+	svc.monitor = NewChannelMonitorV2Service(&channelMonitorV2RepoStub{config: *cfg})
+	repo.hash, repo.price.Rates = "second", MonitorPriceRates{Group: .35, Effective: .35}
+	require.NoError(t, svc.processGroup(ctx, 7))
+	require.Len(t, repo.events, 1)
+	first := repo.events[0]
+	require.Equal(t, .36, first.PriceChange.Before.Group)
+	require.Equal(t, .35, first.PriceChange.After.Group)
+	require.NoError(t, svc.processGroup(ctx, 7))
+	require.Len(t, repo.events, 1, "unchanged configuration must not notify again")
+	repo.hash, repo.price.Rates = "third", MonitorPriceRates{Group: .34, Effective: .34}
+	require.NoError(t, svc.processGroup(ctx, 7))
+	require.Len(t, repo.events, 2)
+	require.Equal(t, .35, repo.events[1].PriceChange.Before.Group)
+	require.Equal(t, .36, first.PriceChange.Before.Group, "later observations cannot mutate queued events")
+	access.groups[0].Name, access.groups[0].RateMultiplier = "later name", .34
+	require.NoError(t, svc.deliver(ctx, repo.current, first))
+	require.Contains(t, mail.body, "<h3>"+name+"</h3>")
+	require.Contains(t, mail.body, "当前分组倍率：0.36→0.35")
+	require.Contains(t, mail.body, `请及时关注渠道状态：<a href="https://site.example.test/monitor">当前站点</a>`)
+	require.NotContains(t, mail.body, "0.34")
+	require.Equal(t, "viewer@example.test", mail.to)
+	firstBody := mail.body
+	mail.err = errors.New("SMTP retry")
+	require.Error(t, svc.deliver(ctx, repo.current, first))
+	require.Equal(t, firstBody, mail.body)
+}
+
+func TestMonitorSubscriptionLegacyRatesAndNonRatePricing(t *testing.T) {
+	svc, repo, _, _ := subscriptionServiceFixture()
+	cfg, _ := svc.monitor.GetConfig(context.Background())
+	svc.monitor = NewChannelMonitorV2Service(&channelMonitorV2RepoStub{config: *cfg})
+	repo.current = MonitorSubscription{UserID: 3, GroupID: 7, MonitorSubscriptionOptions: MonitorSubscriptionOptions{Price: true}, State: MonitorSubscriptionState{PriceHash: "old"}}
+	repo.price = MonitorPriceSnapshot{GroupName: "Fixture", Rates: MonitorPriceRates{Group: .35, Effective: .25}}
+	require.NoError(t, svc.processGroup(context.Background(), 7))
+	require.Len(t, repo.events, 1)
+	require.Nil(t, repo.events[0].PriceChange.Before)
+	body := monitorPriceEmailBody("Fixture", repo.events[0], "zh", "")
+	require.Contains(t, body, "未记录→0.35")
+	require.NotContains(t, body, "0→0.35")
+	require.Contains(t, body, "本账号生效倍率：未记录→0.25")
+	require.NotContains(t, body, "href=")
+	repo.hash = "changed-channel-price"
+	require.NoError(t, svc.processGroup(context.Background(), 7))
+	body = monitorPriceEmailBody("Fixture", repo.events[1], "zh", "")
+	require.Contains(t, body, "当前分组倍率：0.35（未变）")
+	require.Contains(t, body, "其他定价配置已变动")
+	repo.hash = "changed-user-rate"
+	repo.price.Rates.Effective = 0
+	require.NoError(t, svc.processGroup(context.Background(), 7))
+	body = monitorPriceEmailBody("Fixture", repo.events[2], "en", "https://site.example.test")
+	require.Contains(t, body, "Effective multiplier for your account: 0.25→0")
+	require.Contains(t, body, "Current group multiplier: 0.35 (unchanged)")
+	require.Contains(t, body, "Current site</a>")
+}
+
+func TestMonitorSubscriptionPriceMailSafetyAndLegacyOutbox(t *testing.T) {
+	for _, tt := range []struct{ site, want string }{
+		{"https://site.example.test/", "https://site.example.test/monitor"},
+		{"https://site.example.test/sub6?token=discard#fragment", "https://site.example.test/sub6/monitor"},
+		{"http://localhost:8080", "http://localhost:8080/monitor"},
+		{"javascript:alert(1)", ""}, {"//site.example.test", ""}, {"https://user:secret@site.example.test", ""}, {"", ""},
+	} {
+		require.Equal(t, tt.want, monitorSubscriptionSiteURL(tt.site))
+	}
+	event := MonitorSubscriptionEvent{Kind: "price", At: time.Now(), PriceChange: &MonitorPriceChange{GroupName: `<img src=x onerror=alert(1)>`, Before: &MonitorPriceRates{}, After: MonitorPriceRates{Group: .35, Effective: .35}}}
+	body := monitorPriceEmailBody("ignored", event, "zh", "https://site.example.test")
+	require.Contains(t, body, "&lt;img")
+	require.NotContains(t, body, "<img")
+	require.Contains(t, body, "0→0.35", "zero is a real rate, not missing history")
+	event.PriceChange = nil
+	body = monitorPriceEmailBody("legacy", event, "zh", "https://site.example.test")
+	require.Contains(t, body, "分组定价配置或本账号分组倍率已变动")
+	require.False(t, strings.Contains(body, "→"), "old outbox events must not invent previous rates")
 }

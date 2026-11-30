@@ -130,7 +130,11 @@ func (r *channelMonitorV2Repository) ProcessMonitorSubscriptions(ctx context.Con
 			return err
 		}
 		for _, event := range events {
-			if _, err = tx.ExecContext(ctx, `INSERT INTO monitor_email_outbox(user_id,group_id,kind,occurred_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, sub.UserID, groupID, event.Kind, event.At); err != nil {
+			payload, err := json.Marshal(event.PriceChange)
+			if err != nil {
+				return err
+			}
+			if _, err = tx.ExecContext(ctx, `INSERT INTO monitor_email_outbox(user_id,group_id,kind,occurred_at,price_change) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, sub.UserID, groupID, event.Kind, event.At, payload); err != nil {
 				return err
 			}
 		}
@@ -140,9 +144,17 @@ func (r *channelMonitorV2Repository) ProcessMonitorSubscriptions(ctx context.Con
 
 // Only pricing-bearing fields enter the fingerprint; names, operational changes,
 // row IDs and write timestamps do not send price alerts. No source JSON leaves
-// the repository; subscribers receive only a generic price-change notification.
+// the repository; only public group name and this subscriber's rates leave it.
 func (r *channelMonitorV2Repository) MonitorPriceHash(ctx context.Context, userID, groupID int64) (string, error) {
+	price, err := r.MonitorPriceSnapshot(ctx, userID, groupID)
+	return price.Hash, err
+}
+
+// Fetch fingerprint and rates in one statement so concurrent edits cannot pair
+// one configuration's fingerprint with another configuration's multiplier.
+func (r *channelMonitorV2Repository) MonitorPriceSnapshot(ctx context.Context, userID, groupID int64) (service.MonitorPriceSnapshot, error) {
 	var raw []byte
+	var price service.MonitorPriceSnapshot
 	err := r.db.QueryRowContext(ctx, `SELECT jsonb_build_object(
  'group', (SELECT jsonb_object_agg(key,value) FROM jsonb_each(to_jsonb(g)) WHERE key ~ '(price|pricing|rate_multiplier|rate_independent|billing|discount|peak_|free_openai_fast)'),
  'user_rate', (SELECT rate_multiplier FROM user_group_rate_multipliers WHERE user_id=$1 AND group_id=g.id),
@@ -151,12 +163,15 @@ func (r *channelMonitorV2Repository) MonitorPriceHash(ctx context.Context, userI
      SELECT (to_jsonb(mp)-ARRAY['id','channel_id','created_at','updated_at']) || jsonb_build_object('intervals',
        COALESCE((SELECT jsonb_agg(to_jsonb(i)-ARRAY['id','pricing_id','created_at','updated_at'] ORDER BY i.min_tokens,i.sort_order) FROM channel_pricing_intervals i WHERE i.pricing_id=mp.id),'[]'::jsonb)) AS item
      FROM channel_model_pricing mp WHERE mp.channel_id=c.id) p),'[]'::jsonb))
-   FROM channel_groups cg JOIN channels c ON c.id=cg.channel_id WHERE cg.group_id=g.id))
- FROM groups g WHERE g.id=$2 AND g.deleted_at IS NULL`, userID, groupID).Scan(&raw)
+   FROM channel_groups cg JOIN channels c ON c.id=cg.channel_id WHERE cg.group_id=g.id)),
+ g.name, g.rate_multiplier,
+ COALESCE((SELECT rate_multiplier FROM user_group_rate_multipliers WHERE user_id=$1 AND group_id=g.id),g.rate_multiplier)
+ FROM groups g WHERE g.id=$2 AND g.deleted_at IS NULL`, userID, groupID).Scan(&raw, &price.GroupName, &price.Rates.Group, &price.Rates.Effective)
 	if err != nil {
-		return "", err
+		return price, err
 	}
-	return fmt.Sprintf("%x", sha256.Sum256(raw)), nil
+	price.Hash = fmt.Sprintf("%x", sha256.Sum256(raw))
+	return price, nil
 }
 
 func (r *channelMonitorV2Repository) ConfirmMonitorFailure(ctx context.Context, groupID int64, slot time.Time, probe func() (bool, error)) (bool, error) {
@@ -207,9 +222,15 @@ func (r *channelMonitorV2Repository) DeliverMonitorEmail(ctx context.Context, se
 	}
 	var id int64
 	var event service.MonitorSubscriptionEvent
-	err = tx.QueryRowContext(ctx, `SELECT id,kind,occurred_at FROM monitor_email_outbox WHERE user_id=$1 AND group_id=$2 ORDER BY id LIMIT 1 FOR UPDATE`, sub.UserID, sub.GroupID).Scan(&id, &event.Kind, &event.At)
+	var payload []byte
+	err = tx.QueryRowContext(ctx, `SELECT id,kind,occurred_at,price_change FROM monitor_email_outbox WHERE user_id=$1 AND group_id=$2 ORDER BY id LIMIT 1 FOR UPDATE`, sub.UserID, sub.GroupID).Scan(&id, &event.Kind, &event.At, &payload)
 	if err != nil {
 		return false, err
+	}
+	if len(payload) > 0 {
+		if err := json.Unmarshal(payload, &event.PriceChange); err != nil {
+			return false, err
+		}
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	deliveryErr := send(sendCtx, sub, event)
