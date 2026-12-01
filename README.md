@@ -1,14 +1,14 @@
 # SUB6
 
-SUB6 是基于 [Ranxi Sub2API](https://github.com/ranxi2001/sub2api) 独立维护的开源 AI API 网关发行版，保留上游作者与贡献者署名。本分支源码版本为 **0.1.18**，正式资产以[发行页](https://github.com/zhang2580384/SUB6/releases)为准，基于已审查 Ranxi **v2.21.3**，精确同步 SHA：`aa8e596e6d6f3e4648d6beba73b39b240dd5357a`。发行与生产部署分别验收。
+SUB6 是基于 [Sub2API](https://github.com/Wei-Shaw/sub2api) 独立维护的开源 AI API 网关发行版，保留原作者、历史分支及贡献者署名。本分支源码版本为 **0.1.22**，正式资产以[发行页](https://github.com/zhang2580384/SUB6/releases)为准。当前跟踪原作者 Wei-Shaw，已选择性适配 **v0.2.26**（`9494105c7e350937a61bd78b3f913a5a10867f58`）；历史 Ranxi 来源及未纳入范围保留在 maintenance 中。发行与生产部署分别验收。
 
-[English](README_EN.md) · [日本語](README_JA.md) · [升级与兼容性](maintenance/2026-11-14-upstream-review.md) · [部署说明](deploy/README.md)
+[English](README_EN.md) · [日本語](README_JA.md) · [升级与兼容性](maintenance/UPGRADE-v0.1.22.md) · [部署说明](deploy/README.md)
 
 本版本已整合稳定 0.1.5 的 WS 隔离修复；历史版本区分见 [稳定与候选分支说明](maintenance/2026-11-14-stable-candidate-sync.md)。
 
 ## 来源与功能
 
-0.1.18 优化长请求的工具历史清理、账号元数据读取及 WebSocket 会话识别。详见[升级说明](maintenance/UPGRADE-v0.1.18.md)。
+0.1.22 完善监控订阅邮件，显示修改前后分组倍率、账号专属生效倍率和当前站点链接。新增邮件快照迁移，自动升级仍需独立的迁移审核。详见[升级说明](maintenance/UPGRADE-v0.1.22.md)。
 
 0.1.15 移植了 Wei-Shaw v0.2.24 的网关、计费、账号可用性和界面更新。新增 Exa 搜索、Claude 费用估算和模型 ID 复制。网关会拒绝含重复字段的请求，文献搜索权限不足时只结束本次请求。详见[升级说明](maintenance/UPGRADE-v0.1.15.md)。
 
@@ -16,7 +16,7 @@ SUB6 是基于 [Ranxi Sub2API](https://github.com/ranxi2001/sub2api) 独立维�
 
 0.1.11 保留完整 0.1.9，并修复普通 WS→HTTP 桥接在 `store=false` 时仅携带 `previous_response_id` 的首次续接。支持的明文会话在原逻辑连接内保留助手说明和已完成工具调用，全量历史不重复，多会话独立；账号、凭据、模型、路由和交付检查继续生效。详见 [修复范围与限制](maintenance/2026-11-17-ws-http-bridge-history.md)。本次没有新增 SQL、依赖或设置。
 
-本版整合正式 v2.21.3 的内容审核范围、人工任务租约、临时冷却、HTTP/WS 会话恢复和诊断修复，保留正式 0.1.5 的 WS 隔离、0.1.6 的推理筛选与分组配色及连接池关闭修复。新一轮没有增加 SQL 迁移；相对正式 0.1.5 仍有两项迁移。本版已整合 0.1.7 的升级资格预检及经审查的在线计划，需先由运维安装协议 2 控制器；未知迁移继续拒绝自动安装。提供完整安装包和容器镜像归档；协议 2 更新器须通过预检后安装。新增 Kimi/GLM/Gemini 计价修复；Carbon 到期时间及自定义价卡优先级见 [计价说明](maintenance/PRICING-gemini-20261115.md)。合并说明见 [稳定修复同步](maintenance/2026-11-15-v0.1.8-stable-sync.md)。具体范围、排除项与验证见 [本轮审查](maintenance/2026-11-15-upstream-review.md)。
+历史 0.1.8 整合 Ranxi 正式 v2.21.3 的内容审核范围、人工任务租约、临时冷却、HTTP/WS 会话恢复和诊断修复，保留正式 0.1.5 的 WS 隔离、0.1.6 的推理筛选与分组配色及连接池关闭修复。0.1.8 当时没有再增加 SQL 迁移；相对正式 0.1.5 有两项迁移。当前版本另含 0.1.21、0.1.22 的邮件订阅迁移，须按当前升级说明审核。该历史版本已整合 0.1.7 的升级资格预检及经审查的在线计划，需先由运维安装协议 2 控制器；未知迁移继续拒绝自动安装。提供完整安装包和容器镜像归档；协议 2 更新器须通过预检后安装。新增 Kimi/GLM/Gemini 计价修复；Carbon 到期时间及自定义价卡优先级见 [计价说明](maintenance/PRICING-gemini-20261115.md)。合并说明见 [稳定修复同步](maintenance/2026-11-15-v0.1.8-stable-sync.md)。具体范围、排除项与验证见 [历史审查](maintenance/2026-11-15-upstream-review.md)。
 
 保留多平台网关、分组与账号调度、WS/SSE、支付与计费、管理权限及 Grok 低 token 探活修复。独立 `deploy/direct-access` 辅助服务提供 IP 白名单、每累计成功入账 $100 一个名额、管理员加款计入累计、管理员指定总名额与操作审计。它需要单独配置，不会自动修改防火墙或主系统余额。
 
@@ -42,7 +42,7 @@ Google OAuth 客户端未内置。Antigravity/Gemini CLI 登录和令牌刷新�
 
 ## 更新与发布
 
-只使用 [SUB6 仓库](https://github.com/zhang2580384/SUB6) 和 [SUB6 Releases](https://github.com/zhang2580384/SUB6/releases)。正式发行包提供完整源码、嵌入前端的 Linux amd64 二进制、运行资源包和干净构建的 Docker 镜像归档（未向镜像仓库发布）。精确来源、镜像 ID、基础镜像与资产摘要见发行 build-info.json 和 checksums.txt；参阅 [构建说明](maintenance/BUILD-v0.1.18.md) 与 [升级说明](maintenance/UPGRADE-v0.1.18.md)。内置更新器仅接受该仓库的 Release 下载路径，且强制要求 `checksums.txt`；源码版本没有兼容二进制资产时会拒绝在线替换。旧上游自动安装脚本已关闭，不能用它切回上游包。
+只使用 [SUB6 仓库](https://github.com/zhang2580384/SUB6) 和 [SUB6 Releases](https://github.com/zhang2580384/SUB6/releases)。正式发行包提供完整源码、嵌入前端的 Linux amd64 二进制、运行资源包和干净构建的 Docker 镜像归档（未向镜像仓库发布）。精确来源、镜像 ID、基础镜像与资产摘要见发行 build-info.json 和 checksums.txt；参阅 [构建说明](maintenance/BUILD-v0.1.18.md) 与 [升级说明](maintenance/UPGRADE-v0.1.22.md)。内置更新器仅接受该仓库的 Release 下载路径，且强制要求 `checksums.txt`；源码版本没有兼容二进制资产时会拒绝在线替换。旧上游自动安装脚本已关闭，不能用它切回上游包。
 
 本维护分支修正了发行构建误标为 `source` 而隐藏“立即更新”的问题。后续发行使用
 `make build-release`（需先安装已审查的依赖），输出 `backend/bin/sub6-linux-amd64`，

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "distribution": "SUB6",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "upstream": {
     "url": "https://github.com/ranxi2001/sub2api.git",
     "branch": "production",
@@ -33,10 +33,10 @@
     "container_images": true,
     "managed_upgrade_mode": "protocol-2 reviewed plan; exact final build-info and successful preflight required",
     "container_distribution": "release docker-save archive; no registry push",
-    "source_target": "v0.1.21",
+    "source_target": "v0.1.22",
     "last_verified_release_before_preparation": {
-      "tag": "v0.1.19",
-      "commit": "6b96c6e03df0692de41c6ca139c43ddfc278e290"
+      "tag": "v0.1.21",
+      "commit": "b8660d9eefc988479d3e500c62627d51e4a46bd8"
     },
     "release_evidence": "Use the matching formal release and build-info.json to identify published assets.",
     "preserved_unreleased_tag": {
@@ -103,6 +103,28 @@
     "scope": "Selected backports on the existing distribution baseline. The whole observed upstream branch is held for separate review."
   },
   "candidate": {
+    "version": "0.1.22",
+    "state": "Versioned source for exact-commit qualification; formal release and matching build-info establish availability",
+    "base_public_commit": "c289c6f998be2f36fd2d279a56ec34eed96a58ff",
+    "previous_release_commit": "b8660d9eefc988479d3e500c62627d51e4a46bd8",
+    "upstream_repository": "https://github.com/Wei-Shaw/sub2api.git",
+    "upstream_branch": "main",
+    "source_release": "v0.2.26",
+    "source_release_tag_object": "bb3690b32171c0f6003b55e00ddb66a8026bbcdb",
+    "source_release_commit": "9494105c7e350937a61bd78b3f913a5a10867f58",
+    "main_observed_commit": "f53641e53c8da5efd959595c1eac696bdc0a3a57",
+    "review_date": "2026-12-01",
+    "new_upstream_commits": 0,
+    "report": "UPGRADE-v0.1.22.md",
+    "scope": "Release of reviewed PR14 email details on the qualified 0.1.21 base; previous upstream exclusions remain",
+    "additional_pr": {
+      "number": 14,
+      "head_commit": "47a45d61ab6a042586e2bf809cfd2fa4ab980810",
+      "merge_commit": "c289c6f998be2f36fd2d279a56ec34eed96a58ff",
+      "report": "2026-11-30-monitor-price-change-details.md"
+    }
+  },
+  "previous_candidate": {
     "version": "0.1.21",
     "state": "Integrated source candidate; final exact-commit qualification required",
     "base_public_commit": "6b96c6e03df0692de41c6ca139c43ddfc278e290",
@@ -125,23 +147,25 @@
       "report": "deepseek-chat-sse.md"
     }
   },
-  "previous_candidate": {
-    "version": "0.1.19",
-    "state": "Source for final qualification; use the matching formal release and build-info for publication status",
-    "base_public_commit": "fb1401969363dcda35ec2e1d87cddcdc18f1c39b",
-    "upstream_repository": "https://github.com/Wei-Shaw/sub2api.git",
-    "upstream_branch": "main",
-    "source_base_release": "v0.2.24",
-    "source_base_commit": "5c2982a81b46e2142d0143d2f83c1ce9c4da1d24",
-    "source_release": "v0.2.25",
-    "source_release_tag_object": "8fab111f92447a3edbcdf67a517e45b6a3cc4d31",
-    "source_release_commit": "348997267d756eab5729bb6b78a275a15d18796a",
-    "source_release_tree": "5f702a4870654083d8ef85362f4918f63e56a382",
-    "main_observed_commit": "0f6671457132425d1b84f3d80536b53e02942424",
-    "main_observed_tree": "f5d238645fb386e4cf4d7d0b71c74e44e9d767a0",
-    "reviewed_commits": 15,
-    "reviewed_paths": 91,
-    "report": "2026-11-26-weishaw-v0.2.25-review.md",
-    "validation_repair_report": "2026-11-29-v0.1.19-validation-repair.md"
-  }
+  "candidate_history": [
+    {
+      "version": "0.1.19",
+      "state": "Source for final qualification; use the matching formal release and build-info for publication status",
+      "base_public_commit": "fb1401969363dcda35ec2e1d87cddcdc18f1c39b",
+      "upstream_repository": "https://github.com/Wei-Shaw/sub2api.git",
+      "upstream_branch": "main",
+      "source_base_release": "v0.2.24",
+      "source_base_commit": "5c2982a81b46e2142d0143d2f83c1ce9c4da1d24",
+      "source_release": "v0.2.25",
+      "source_release_tag_object": "8fab111f92447a3edbcdf67a517e45b6a3cc4d31",
+      "source_release_commit": "348997267d756eab5729bb6b78a275a15d18796a",
+      "source_release_tree": "5f702a4870654083d8ef85362f4918f63e56a382",
+      "main_observed_commit": "0f6671457132425d1b84f3d80536b53e02942424",
+      "main_observed_tree": "f5d238645fb386e4cf4d7d0b71c74e44e9d767a0",
+      "reviewed_commits": 15,
+      "reviewed_paths": 91,
+      "report": "2026-11-26-weishaw-v0.2.25-review.md",
+      "validation_repair_report": "2026-11-29-v0.1.19-validation-repair.md"
+    }
+  ]
 }
