@@ -35,3 +35,12 @@ The review focused on request routing, authentication, moderation, billing, cred
 ## Decision
 
 The v0.2.27 runtime adaptation is integrated locally as the `0.1.23` source candidate. Do not publish a formal release until the final exact commit passes the full supported CI suite and the pricing, moderation-exemption and generated Codex sandbox network-policy changes are approved. This work did not connect to or modify production, DNS, a database or balances.
+
+## 2026-12-03 continuation verification
+
+- Rechecked the official v0.2.27 tag and Wei-Shaw main: release commit 4f41f253f4422753ce7ba16f7ad7ab5d0bdf05e5 (tag object bf6ede462a9d8c4a499a45df7340625b80571756); main is 667902572f6d8a064dd29cbdd05609acc549f7d6.
+- The local codex/weishaw-v027 candidate remains ed218605a6078abe259120094e2cf88556a13b6c; no source changes were needed for the requested v0.2.27 integration.
+- The previously missing fresh checks now pass: go test ./internal/pkg/websearch -count=1, go test -tags unit ./internal/handler/admin -run '^TestTestWebSearchEmulationReturnsFailureCause$' -count=1, and go build -mod=readonly -tags embed -trimpath ./cmd/server (build output SHA256 E5BAD9B653EA0949B3EA811796A52BB145C315ABAF0BD79225E6F1763F3EFBC9).
+- Full Linux CI remains unrun because neither Docker nor WSL is available in this preparation environment. The earlier Windows full-suite failures are not evidence of a clean full run.
+- The candidate remains locally integrated but unpublished and undeployed. Publication still requires a clean supported Linux CI run and an explicit release decision on the Gemini price changes, moderation-exemption behavior and generated Codex sandbox network access.
+- Wei-Shaw main has a separate post-release merge, PR #9162 (667902572f6d8a064dd29cbdd05609acc549f7d6), adding default-off Simple-mode API-key group isolation. It is absent from this candidate and remains a separate review item.

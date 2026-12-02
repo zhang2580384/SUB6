@@ -66,3 +66,7 @@ See `2026-12-02-weishaw-v027-review.md` for exact review findings and validation
 details. Release publication remains gated on a supported Linux test run and
 review of the pricing, moderation-exemption and generated sandbox network-policy
 changes.
+
+## 2026-12-03 verification update
+
+The Tavily package tests, admin web-search failure-detail regression and embedded server build now pass on the candidate. The full supported Linux CI suite is still required before publication; Docker and WSL were unavailable in the preparation environment. This candidate remains a local source integration, not a release or production deployment. See 2026-12-02-weishaw-v027-review.md for the separate post-release upstream change and remaining release gates.
