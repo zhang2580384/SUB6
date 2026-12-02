@@ -24,6 +24,10 @@ formal release or a production installation.
   production endpoint. It does not accept an arbitrary host.
 - An OpenAI upstream reset before client output triggers one same-account retry.
   A request accepted upstream before the reset may be billed twice.
+- Generated Codex configurations use `[sandbox_workspace_write]` with
+  `network_access = true`, allowing outbound network access from the
+  workspace-write sandbox. This follows the upstream v0.2.27 default and expands
+  client sandbox capability; review the policy before distributing the config.
 - Gemini 4 Argon and Carbon input, output and cache-read rates double to
   `$4/$20/$0.20` per million tokens. Priority rates retain the 1.8x multiplier.
   Review account/group pricing and customer notices before any production use.
@@ -51,11 +55,14 @@ behavior. The previously rolled-back image orchestration remains disabled.
 ## Qualification status
 
 Focused regressions, the embedded backend build, changed frontend tests, lint,
-i18n, type checking and frontend build passed. The full tagged Go suite did not
+i18n, type checking and frontend build passed. The quick-config regression after
+the v0.2.27 template alignment passed (18 tests; 9 skipped). The full tagged Go suite did not
 pass on the Windows preparation host due memory/resource pressure and
 platform-dependent filesystem, kernel and subprocess failures. A full clean Linux
 CI run on the final exact commit is required before publication. The local
 candidate has not been published, packaged as a formal release or deployed.
 
 See `2026-12-02-weishaw-v027-review.md` for exact review findings and validation
-details.
+details. Release publication remains gated on a supported Linux test run and
+review of the pricing, moderation-exemption and generated sandbox network-policy
+changes.

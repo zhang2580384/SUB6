@@ -121,6 +121,15 @@ describe('codexQuickConfig', () => {
     }
   })
 
+  it('uses the current sandbox network setting and omits removed root options', () => {
+    const config = buildCodexQuickConfigToml(input)
+
+    expect(config).toContain('[sandbox_workspace_write]\nnetwork_access = true')
+    expect(config).not.toContain('disable_response_storage')
+    expect(config).not.toContain('windows_wsl_setup_acknowledged')
+    expect(config).not.toMatch(/^network_access = "enabled"$/m)
+  })
+
   it('embeds model catalog data only when requested', () => {
     const catalog = '{"models":[{"slug":"gpt-test"}]}'
     const config = buildCodexQuickConfigToml({

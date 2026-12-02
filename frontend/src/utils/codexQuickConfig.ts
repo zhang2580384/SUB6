@@ -104,10 +104,9 @@ export function buildCodexQuickConfigToml(input: CodexQuickConfigInput): string 
 model_provider = "${provider}"
 model = "${escapeTomlBasicString(model)}"
 review_model = "${escapeTomlBasicString(model)}"
-${platform === 'openai' ? 'service_tier = "fast"\n' : ''}disable_response_storage = true
-network_access = "enabled"
-windows_wsl_setup_acknowledged = true
-${catalogLine}
+${platform === 'openai' ? 'service_tier = "fast"\n' : ''}${catalogLine}[sandbox_workspace_write]
+network_access = true
+
 [model_providers.${provider}]
 name = "${escapeTomlBasicString(providerName)}"
 base_url = "${escapeTomlBasicString(normalizeCodexBaseUrl(input.baseUrl))}"
