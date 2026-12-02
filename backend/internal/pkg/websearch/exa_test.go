@@ -83,9 +83,23 @@ func TestExaProvider_SearchDefaultsNumResults(t *testing.T) {
 func TestExaProvider_SearchHTTPError(t *testing.T) {
 	var seen http.Request
 	var seenBody []byte
-	p := NewExaProvider("bad", exaTestClient(http.StatusUnauthorized, `{"error":"invalid api key"}`, &seen, &seenBody))
+	p := NewExaProvider("exa-secret-test", exaTestClient(http.StatusUnauthorized, `{"error":"invalid api key"}`, &seen, &seenBody))
 
 	_, err := p.Search(context.Background(), SearchRequest{Query: "q"})
 
 	require.ErrorContains(t, err, "exa: status 401")
+	require.ErrorContains(t, err, "invalid api key")
+	require.NotContains(t, err.Error(), "exa-secret-test")
+}
+
+func TestExaProvider_SearchHTTPErrorRedactsEchoedAPIKey(t *testing.T) {
+	var seen http.Request
+	var seenBody []byte
+	p := NewExaProvider("exa-secret-test", exaTestClient(http.StatusUnauthorized, `{"error":"exa-secret-test is invalid"}`, &seen, &seenBody))
+
+	_, err := p.Search(context.Background(), SearchRequest{Query: "q"})
+
+	require.ErrorContains(t, err, "exa: status 401")
+	require.ErrorContains(t, err, "[redacted] is invalid")
+	require.NotContains(t, err.Error(), "exa-secret-test")
 }

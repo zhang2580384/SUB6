@@ -1118,6 +1118,11 @@ func TestResolveAntigravityForwardBaseURL(t *testing.T) {
 			account: &Account{Credentials: map[string]any{"plan_type": "pro"}},
 			want:    prodURL,
 		},
+		{
+			name: "arbitrary host cannot redirect credentials", env: "https://attacker.example",
+			account: &Account{Credentials: map[string]any{"plan_type": "pro"}},
+			want:    prodURL,
+		},
 	}
 
 	for _, tt := range tests {

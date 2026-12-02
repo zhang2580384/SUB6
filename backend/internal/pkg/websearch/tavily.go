@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 )
 
 const (
@@ -27,7 +28,11 @@ func NewTavilyProvider(apiKey string, httpClient *http.Client) *TavilyProvider {
 	if httpClient == nil {
 		httpClient = http.DefaultClient
 	}
-	return &TavilyProvider{apiKey: apiKey, httpClient: httpClient}
+	// Keep the bearer token at Tavily's configured origin. Search requests do not
+	// need redirects, and following one could send credentials to another host.
+	client := *httpClient
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &TavilyProvider{apiKey: apiKey, httpClient: &client}
 }
 
 func (t *TavilyProvider) Name() string { return tavilyProviderName }
@@ -39,7 +44,6 @@ func (t *TavilyProvider) Search(ctx context.Context, req SearchRequest) (*Search
 	}
 
 	payload := tavilyRequest{
-		APIKey:      t.apiKey,
 		Query:       req.Query,
 		MaxResults:  maxResults,
 		SearchDepth: tavilySearchDepthBasic,
@@ -55,6 +59,8 @@ func (t *TavilyProvider) Search(ctx context.Context, req SearchRequest) (*Search
 		return nil, fmt.Errorf("tavily: build request: %w", err)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
+	// Tavily authenticates with a Bearer token; the documented request body has no api_key field.
+	httpReq.Header.Set("Authorization", "Bearer "+t.apiKey)
 
 	resp, err := t.httpClient.Do(httpReq)
 	if err != nil {
@@ -68,7 +74,11 @@ func (t *TavilyProvider) Search(ctx context.Context, req SearchRequest) (*Search
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("tavily: status %d: %s", resp.StatusCode, truncateBody(body))
+		errorBody := string(body)
+		if t.apiKey != "" {
+			errorBody = strings.ReplaceAll(errorBody, t.apiKey, "[redacted]")
+		}
+		return nil, fmt.Errorf("tavily: status %d: %s", resp.StatusCode, truncateBody([]byte(errorBody)))
 	}
 
 	var raw tavilyResponse
@@ -89,7 +99,6 @@ func (t *TavilyProvider) Search(ctx context.Context, req SearchRequest) (*Search
 }
 
 type tavilyRequest struct {
-	APIKey      string `json:"api_key"`
 	Query       string `json:"query"`
 	MaxResults  int    `json:"max_results"`
 	SearchDepth string `json:"search_depth"`

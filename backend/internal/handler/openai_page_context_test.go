@@ -249,3 +249,31 @@ func TestNormalizeCodexTerminalInfoPreservesUnrelatedResults(t *testing.T) {
 	require.Equal(t, 400, w.Code)
 	require.Contains(t, w.Body.String(), "function_call_output requires call_id")
 }
+
+func TestNormalizeCodexAgentContextBrowserTabsAndUnknownNames(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		wantTag string
+		convert bool
+	}{
+		{"browser_tabs", "browser_tabs", true},
+		{"future_context_v2", "", false},
+		{"bad><tag", "", false},
+	} {
+		body := pageContextRequest(t, pageContextItem(tc.name, "external fixture"))
+		got, changed := normalizeCodexPageContext(body)
+		require.Equal(t, tc.convert, changed)
+		if tc.convert {
+			require.Equal(t, "<external_"+tc.wantTag+">external fixture</external_"+tc.wantTag+">", gjson.GetBytes(got, "input.0.content.0.text").String())
+		} else {
+			require.Equal(t, body, got, "unknown agent outputs must retain ordinary tool validation")
+		}
+	}
+
+	item := pageContextItem("browser_tabs", "external fixture")
+	item["call_id"] = "call_real"
+	body := pageContextRequest(t, item)
+	got, changed := normalizeCodexPageContext(body)
+	require.False(t, changed, "real tool call IDs must retain ordinary validation")
+	require.Equal(t, body, got)
+}

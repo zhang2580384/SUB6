@@ -274,7 +274,7 @@ func TestHTTP2PeerResetBeforeHeaders(t *testing.T) {
 	for len(opsErrorLogQueue) > 0 {
 		flushOpsErrorLogBatch([]opsErrorLogJob{<-opsErrorLogQueue})
 	}
-	require.Equal(t, int32(1), submissions.Load(), "peer reset before headers must not replay a consumed POST")
+	require.Equal(t, int32(2), submissions.Load(), "retry once on the same account before client output")
 	require.Equal(t, 502, rec.Code)
 	require.Contains(t, rec.Header().Get("Content-Type"), "application/json")
 	require.True(t, json.Valid(rec.Body.Bytes()))

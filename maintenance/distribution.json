@@ -1,12 +1,12 @@
 {
-  "version": "0.1.22",
+  "version": "0.1.23",
   "target": "linux/amd64",
-  "upstream_version": "0.2.26",
-  "upstream_commit": "9494105c7e350937a61bd78b3f913a5a10867f58",
+  "upstream_version": "0.2.27",
+  "upstream_commit": "4f41f253f4422753ce7ba16f7ad7ab5d0bdf05e5",
   "migrations_fingerprint": "d68e6f9d1eaeeff632726299d311995bf2b060b282f1039a25833e10e6036443",
   "controller_protocol": 2,
   "deployment_probe_protocol": 1,
   "online_migration_plan": "",
-  "upgrade_guide": "maintenance/UPGRADE-v0.1.22.md",
+  "upgrade_guide": "maintenance/UPGRADE-v0.1.23.md",
   "rolling_compatible": false
 }

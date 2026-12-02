@@ -33,10 +33,10 @@
     "container_images": true,
     "managed_upgrade_mode": "protocol-2 reviewed plan; exact final build-info and successful preflight required",
     "container_distribution": "release docker-save archive; no registry push",
-    "source_target": "v0.1.22",
+    "source_target": "v0.1.23",
     "last_verified_release_before_preparation": {
-      "tag": "v0.1.21",
-      "commit": "b8660d9eefc988479d3e500c62627d51e4a46bd8"
+      "tag": "v0.1.22",
+      "commit": "8235481d7dc1c01bf723e3613ddc35acf15a5416"
     },
     "release_evidence": "Use the matching formal release and build-info.json to identify published assets.",
     "preserved_unreleased_tag": {
@@ -103,26 +103,31 @@
     "scope": "Selected backports on the existing distribution baseline. The whole observed upstream branch is held for separate review."
   },
   "candidate": {
-    "version": "0.1.22",
-    "state": "Versioned source for exact-commit qualification; formal release and matching build-info establish availability",
-    "base_public_commit": "c289c6f998be2f36fd2d279a56ec34eed96a58ff",
-    "previous_release_commit": "b8660d9eefc988479d3e500c62627d51e4a46bd8",
+    "version": "0.1.23",
+    "state": "Local integrated source candidate; full supported CI and exact-commit qualification remain required; not formally released or deployed",
+    "base_public_commit": "8235481d7dc1c01bf723e3613ddc35acf15a5416",
+    "previous_release_commit": "8235481d7dc1c01bf723e3613ddc35acf15a5416",
     "upstream_repository": "https://github.com/Wei-Shaw/sub2api.git",
     "upstream_branch": "main",
-    "source_release": "v0.2.26",
-    "source_release_tag_object": "bb3690b32171c0f6003b55e00ddb66a8026bbcdb",
-    "source_release_commit": "9494105c7e350937a61bd78b3f913a5a10867f58",
-    "main_observed_commit": "f53641e53c8da5efd959595c1eac696bdc0a3a57",
-    "review_date": "2026-12-01",
-    "new_upstream_commits": 0,
-    "report": "UPGRADE-v0.1.22.md",
-    "scope": "Release of reviewed PR14 email details on the qualified 0.1.21 base; previous upstream exclusions remain",
-    "additional_pr": {
-      "number": 14,
-      "head_commit": "47a45d61ab6a042586e2bf809cfd2fa4ab980810",
-      "merge_commit": "c289c6f998be2f36fd2d279a56ec34eed96a58ff",
-      "report": "2026-11-30-monitor-price-change-details.md"
-    }
+    "source_base_release": "v0.2.26",
+    "source_base_commit": "9494105c7e350937a61bd78b3f913a5a10867f58",
+    "source_release": "v0.2.27",
+    "source_release_published_at": "2026-12-02T08:35:24Z",
+    "source_release_tag_object": "bf6ede462a9d8c4a499a45df7340625b80571756",
+    "source_release_commit": "4f41f253f4422753ce7ba16f7ad7ab5d0bdf05e5",
+    "source_release_tree": "b9d550738f6deda05c8cf08603e71eecf506646d",
+    "main_observed_commit": "667902572f6d8a064dd29cbdd05609acc549f7d6",
+    "review_date": "2026-12-02",
+    "reviewed_commits": 86,
+    "reviewed_paths": 179,
+    "new_upstream_commits": 86,
+    "new_migrations": 0,
+    "new_dependencies": 0,
+    "public_main_published": false,
+    "production_deployed": false,
+    "report": "2026-12-02-weishaw-v027-review.md",
+    "upgrade_guide": "UPGRADE-v0.1.23.md",
+    "scope": "Selective adaptation of v0.2.27 on public SUB6 v0.1.22; later Wei-Shaw main commits, upstream release workflow changes and already-present x/image upgrade are excluded"
   },
   "previous_candidate": {
     "version": "0.1.21",

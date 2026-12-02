@@ -3,6 +3,7 @@ package handler
 import (
 	"bytes"
 	"encoding/json"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -61,8 +62,13 @@ func normalizeCodexPageContext(body []byte) ([]byte, bool) {
 	return normalized, true
 }
 
+var codexExternalContextTag = regexp.MustCompile(`^[A-Za-z0-9_]{1,128}$`)
+
 func codexExternalContextText(item gjson.Result) string {
 	name, output := item.Get("name").Str, item.Get("output").Str
+	if !codexExternalContextTag.MatchString(name) {
+		name = "agent_context"
+	}
 	if strings.HasPrefix(name, "codex_apps_") {
 		output = "\n" + output + "\n"
 	}
@@ -85,7 +91,7 @@ func isCodexPageContext(item gjson.Result) bool {
 	}
 	name := item.Get("name").String()
 	switch name {
-	case "browser_info", "terminal_info", "goal_objective", "untrusted_context", "ide_context":
+	case "browser_info", "browser_tabs", "terminal_info", "goal_objective", "untrusted_context", "ide_context":
 		return strings.TrimSpace(output.Str) != ""
 	case "untrusted_content":
 		return true // An unnamed context source can contain an empty string.

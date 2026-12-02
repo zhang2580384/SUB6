@@ -41,7 +41,7 @@ func TestPoolCapacityExhaustionPreservesClassificationOnWire(t *testing.T) {
 			require.Equal(t, http.StatusServiceUnavailable, rec.Code)
 			require.Equal(t, "upstream_capacity_exhausted", gjson.GetBytes(rec.Body.Bytes(), "error.code").String())
 		}
-		require.Equal(t, "2", rec.Header().Get("Retry-After"))
+		require.Empty(t, rec.Header().Get("Retry-After"), "capacity-shed responses do not forward long upstream delays")
 	}
 }
 
@@ -192,7 +192,7 @@ func TestPoolCapacityTwoLayersKeepHealthyCandidatesAndBoundAllBusy(t *testing.T)
 						} else {
 							require.Equal(t, 503, rec.Code, rec.Body.String())
 							require.Equal(t, "upstream_capacity_exhausted", gjson.GetBytes(rec.Body.Bytes(), "error.code").String())
-							require.Equal(t, retryAfter, rec.Header().Get("Retry-After"))
+							require.Empty(t, rec.Header().Get("Retry-After"), "capacity-shed responses do not forward upstream delays")
 						}
 					}
 					require.Equal(t, []int64{21, 22, 21, 22}, relay.hits, "bounded switches and subsequent requests must retain both candidates")

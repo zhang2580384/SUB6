@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -745,9 +746,9 @@ func TestBillingService_Gemini38FlashThinkingTierFallbacksAreBillable(t *testing
 
 func TestPricingService_Gemini4ArgonThinkingTiersUseBaseModelPricing(t *testing.T) {
 	basePricing := &LiteLLMModelPricing{
-		InputCostPerToken:       2.0e-6,
-		OutputCostPerToken:      10.0e-6,
-		CacheReadInputTokenCost: 0.1e-6,
+		InputCostPerToken:       4.0e-6,
+		OutputCostPerToken:      20.0e-6,
+		CacheReadInputTokenCost: 0.2e-6,
 	}
 	svc := &PricingService{pricingData: map[string]*LiteLLMModelPricing{
 		"gemini-4-argon": basePricing,
@@ -780,10 +781,10 @@ func TestBillingService_Gemini4ArgonThinkingTierFallbacksAreBillable(t *testing.
 		t.Run(model, func(t *testing.T) {
 			cost, err := svc.CalculateCost(model, tokens, 1)
 			require.NoError(t, err)
-			require.InDelta(t, 2.0, cost.InputCost, 1e-12)
-			require.InDelta(t, 10.0, cost.OutputCost, 1e-12)
-			require.InDelta(t, 0.1, cost.CacheReadCost, 1e-12)
-			require.InDelta(t, 12.1, cost.TotalCost, 1e-12)
+			require.InDelta(t, 4.0, cost.InputCost, 1e-12)
+			require.InDelta(t, 20.0, cost.OutputCost, 1e-12)
+			require.InDelta(t, 0.2, cost.CacheReadCost, 1e-12)
+			require.InDelta(t, 24.2, cost.TotalCost, 1e-12)
 		})
 	}
 }
@@ -802,13 +803,13 @@ func TestDefaultPricingIncludesGemini4ArgonRates(t *testing.T) {
 			pricing := pricingSvc.GetModelPricing(model)
 			require.NotNil(t, pricing)
 			require.Equal(t, "gemini", pricing.LiteLLMProvider)
-			require.InDelta(t, 2e-6, pricing.InputCostPerToken, 1e-15)
-			require.InDelta(t, 10e-6, pricing.OutputCostPerToken, 1e-15)
-			require.InDelta(t, 0.1e-6, pricing.CacheReadInputTokenCost, 1e-15)
+			require.InDelta(t, 4e-6, pricing.InputCostPerToken, 1e-15)
+			require.InDelta(t, 20e-6, pricing.OutputCostPerToken, 1e-15)
+			require.InDelta(t, 0.2e-6, pricing.CacheReadInputTokenCost, 1e-15)
 			require.Zero(t, pricing.LongContextInputTokenThreshold)
 		})
 	}
-	require.Contains(t, pricingSvc.ListModelNamesByProvider("gemini"), "gemini-4-argon")
+	require.Contains(t, pricingSvc.ListModelNamesForPlatform(domain.PlatformSpec{LiteLLMProvider: "gemini"}), "gemini-4-argon")
 }
 
 func TestDefaultPricingIncludesGemini36FlashRates(t *testing.T) {
@@ -833,7 +834,7 @@ func TestDefaultPricingIncludesGemini36FlashRates(t *testing.T) {
 }
 
 func TestPricingService_Gemini4ArgonThinkingTiersUseBasePricing(t *testing.T) {
-	basePricing := &LiteLLMModelPricing{InputCostPerToken: 2e-6, OutputCostPerToken: 10e-6, CacheReadInputTokenCost: 0.1e-6}
+	basePricing := &LiteLLMModelPricing{InputCostPerToken: 4e-6, OutputCostPerToken: 20e-6, CacheReadInputTokenCost: 0.2e-6}
 	cyberPricing := &LiteLLMModelPricing{InputCostPerToken: 4e-6, OutputCostPerToken: 20e-6, CacheReadInputTokenCost: 0.2e-6}
 	svc := &PricingService{pricingData: map[string]*LiteLLMModelPricing{
 		"gemini-4-argon":                  basePricing,
@@ -863,11 +864,11 @@ func TestBillingService_Gemini4ArgonFallbacksAreBillable(t *testing.T) {
 		model               string
 		input, output, read float64
 	}{
-		{"gemini-4-argon", 2, 10, 0.1},
-		{"gemini-4-argon-high", 2, 10, 0.1},
-		{"gemini-4-argon-low", 2, 10, 0.1},
-		{"gemini-4-argon-medium", 2, 10, 0.1},
-		{"models/gemini-4-argon", 2, 10, 0.1},
+		{"gemini-4-argon", 4, 20, 0.2},
+		{"gemini-4-argon-high", 4, 20, 0.2},
+		{"gemini-4-argon-low", 4, 20, 0.2},
+		{"gemini-4-argon-medium", 4, 20, 0.2},
+		{"models/gemini-4-argon", 4, 20, 0.2},
 		{"gemini-4-argon-cyber-permissive", 4, 20, 0.2},
 		{"gemini-4-argon-cyber", 4, 20, 0.2},
 		{"publishers/google/models/gemini-4-argon-cyber-permissive", 4, 20, 0.2},
@@ -879,6 +880,9 @@ func TestBillingService_Gemini4ArgonFallbacksAreBillable(t *testing.T) {
 			require.InDelta(t, tc.output, cost.OutputCost, 1e-12)
 			require.InDelta(t, tc.read, cost.CacheReadCost, 1e-12)
 			require.InDelta(t, tc.input+tc.output+tc.read, cost.TotalCost, 1e-12)
+			priority, err := svc.CalculateCostWithServiceTier(tc.model, tokens, 1, "priority")
+			require.NoError(t, err)
+			require.InDelta(t, (tc.input+tc.output+tc.read)*1.8, priority.TotalCost, 1e-12)
 		})
 	}
 }
@@ -897,8 +901,8 @@ func TestDefaultPricingIncludesGemini4ArgonCyberAndPriorityRates(t *testing.T) {
 		provider            string
 		input, output, read float64
 	}{
-		{"gemini-4-argon", "gemini", 2e-6, 10e-6, 0.1e-6},
-		{"gemini-4-argon-high", "gemini", 2e-6, 10e-6, 0.1e-6},
+		{"gemini-4-argon", "gemini", 4e-6, 20e-6, 0.2e-6},
+		{"gemini-4-argon-high", "gemini", 4e-6, 20e-6, 0.2e-6},
 		{"gemini-4-argon-cyber-permissive", "vertex_ai-language-models", 4e-6, 20e-6, 0.2e-6},
 	} {
 		t.Run(tc.model, func(t *testing.T) {
@@ -916,7 +920,56 @@ func TestDefaultPricingIncludesGemini4ArgonCyberAndPriorityRates(t *testing.T) {
 			require.Zero(t, pricing.CacheStorageCostPerTokenPerHour)
 		})
 	}
-	require.Contains(t, pricingSvc.ListModelNamesByProvider("gemini"), "gemini-4-argon")
+	require.Contains(t, pricingSvc.ListModelNamesForPlatform(domain.PlatformSpec{LiteLLMProvider: "gemini"}), "gemini-4-argon")
+}
+
+func TestBillingService_Gemini4HydrogenFallbackIsBillable(t *testing.T) {
+	svc := NewBillingService(&config.Config{}, nil)
+	tokens := UsageTokens{InputTokens: 1_000_000, OutputTokens: 1_000_000, CacheReadTokens: 1_000_000}
+
+	for _, tc := range []struct {
+		model               string
+		serviceTier         string
+		input, output, read float64
+	}{
+		{"gemini-4-hydrogen", "", 1.5, 7.5, 0.075},
+		{"models/gemini-4-hydrogen", "", 1.5, 7.5, 0.075},
+		{"projects/p/locations/global/publishers/google/models/gemini-4-hydrogen", "", 1.5, 7.5, 0.075},
+		{"gemini-4-hydrogen", "priority", 2.7, 13.5, 0.135},
+	} {
+		t.Run(tc.model+"/"+tc.serviceTier, func(t *testing.T) {
+			cost, err := svc.CalculateCostWithServiceTier(tc.model, tokens, 1, tc.serviceTier)
+			require.NoError(t, err)
+			require.InDelta(t, tc.input, cost.InputCost, 1e-12)
+			require.InDelta(t, tc.output, cost.OutputCost, 1e-12)
+			require.InDelta(t, tc.read, cost.CacheReadCost, 1e-12)
+			require.InDelta(t, tc.input+tc.output+tc.read, cost.TotalCost, 1e-12)
+		})
+	}
+}
+
+func TestDefaultPricingIncludesGemini4HydrogenRates(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "resources", "model-pricing", "model_prices_and_context_window.json"))
+	require.NoError(t, err)
+
+	pricingSvc := &PricingService{}
+	pricingData, err := pricingSvc.parsePricingData(data)
+	require.NoError(t, err)
+	pricingSvc.pricingData = pricingData
+
+	pricing := pricingSvc.GetModelPricing("gemini-4-hydrogen")
+	require.NotNil(t, pricing)
+	require.Equal(t, "gemini", pricing.LiteLLMProvider)
+	require.InDelta(t, 1.5e-6, pricing.InputCostPerToken, 1e-15)
+	require.InDelta(t, 7.5e-6, pricing.OutputCostPerToken, 1e-15)
+	require.InDelta(t, 0.075e-6, pricing.CacheReadInputTokenCost, 1e-15)
+	// Priority 档为标准价的 1.8 倍；单一价档不分提示词长度，显式缓存不可用故无存储价。
+	require.InDelta(t, 2.7e-6, pricing.InputCostPerTokenPriority, 1e-15)
+	require.InDelta(t, 13.5e-6, pricing.OutputCostPerTokenPriority, 1e-15)
+	require.InDelta(t, 0.135e-6, pricing.CacheReadInputTokenCostPriority, 1e-15)
+	require.Zero(t, pricing.LongContextInputTokenThreshold)
+	require.Zero(t, pricing.CacheStorageCostPerTokenPerHour)
+	require.Contains(t, pricingSvc.ListModelNamesForPlatform(domain.PlatformSpec{LiteLLMProvider: "gemini"}), "gemini-4-hydrogen")
 }
 
 func TestDefaultPricingIncludesGrok47FastRates(t *testing.T) {
@@ -1089,10 +1142,10 @@ func TestParsePricingData_PreservesServiceTierPriorityFields(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ListModelNamesByProvider
+// ListModelNamesForPlatform
 // ---------------------------------------------------------------------------
 
-func TestListModelNamesByProvider_ReturnsMatchingModels(t *testing.T) {
+func TestListModelNamesForPlatform_ReturnsMatchingModels(t *testing.T) {
 	svc := &PricingService{
 		pricingData: map[string]*LiteLLMModelPricing{
 			"claude-opus-4-5-20251101": {LiteLLMProvider: "anthropic", InputCostPerToken: 1.5e-5},
@@ -1102,45 +1155,59 @@ func TestListModelNamesByProvider_ReturnsMatchingModels(t *testing.T) {
 		},
 	}
 
-	got := svc.ListModelNamesByProvider("anthropic")
+	got := svc.ListModelNamesForPlatform(domain.PlatformSpec{LiteLLMProvider: "anthropic"})
 	require.ElementsMatch(t, []string{"claude-opus-4-5-20251101", "claude-sonnet-4-5"}, got)
 	// Must be sorted
 	require.Equal(t, "claude-opus-4-5-20251101", got[0])
 	require.Equal(t, "claude-sonnet-4-5", got[1])
 }
 
-func TestListModelNamesByProvider_CaseInsensitive(t *testing.T) {
+func TestListModelNamesForPlatform_AntigravityIncludesCatalogedGeminiMappings(t *testing.T) {
+	svc := &PricingService{pricingData: map[string]*LiteLLMModelPricing{
+		"claude-sonnet-4-6":    {LiteLLMProvider: "anthropic"},
+		"gemini-2.5-pro":       {LiteLLMProvider: "vertex_ai-language-models"},
+		"gemini-embedding-001": {LiteLLMProvider: "vertex_ai-embedding-models"},
+	}}
+	platform, ok := domain.LookupPlatform(domain.PlatformAntigravity)
+	require.True(t, ok)
+	require.Equal(t, []string{"claude-sonnet-4-6", "gemini-2.5-pro"}, svc.ListModelNamesForPlatform(platform))
+	platform, ok = domain.LookupPlatform(domain.PlatformAnthropic)
+	require.True(t, ok)
+	require.Equal(t, []string{"claude-sonnet-4-6"}, svc.ListModelNamesForPlatform(platform))
+}
+
+func TestListModelNamesForPlatform_CaseInsensitive(t *testing.T) {
 	svc := &PricingService{
 		pricingData: map[string]*LiteLLMModelPricing{
 			"gpt-4o": {LiteLLMProvider: "OpenAI", InputCostPerToken: 5e-6},
 		},
 	}
 
-	got := svc.ListModelNamesByProvider("openai")
+	got := svc.ListModelNamesForPlatform(domain.PlatformSpec{LiteLLMProvider: "openai"})
 	require.Equal(t, []string{"gpt-4o"}, got)
 
-	got2 := svc.ListModelNamesByProvider("OPENAI")
+	got2 := svc.ListModelNamesForPlatform(domain.PlatformSpec{LiteLLMProvider: "OPENAI"})
 	require.Equal(t, []string{"gpt-4o"}, got2)
 }
 
-func TestListModelNamesByProvider_NoMatch(t *testing.T) {
+func TestListModelNamesForPlatform_NoMatch(t *testing.T) {
 	svc := &PricingService{
 		pricingData: map[string]*LiteLLMModelPricing{
 			"gpt-4o": {LiteLLMProvider: "openai", InputCostPerToken: 5e-6},
 		},
 	}
 
-	got := svc.ListModelNamesByProvider("anthropic")
+	got := svc.ListModelNamesForPlatform(domain.PlatformSpec{LiteLLMProvider: "anthropic"})
 	require.NotNil(t, got)
 	require.Empty(t, got)
 }
 
-func TestListModelNamesByProvider_EmptyCatalog(t *testing.T) {
+func TestListModelNamesForPlatform_EmptyCatalog(t *testing.T) {
 	svc := &PricingService{
 		pricingData: map[string]*LiteLLMModelPricing{},
 	}
 
-	got := svc.ListModelNamesByProvider("openai")
+	got := svc.ListModelNamesForPlatform(domain.PlatformSpec{LiteLLMProvider: "openai"})
 	require.NotNil(t, got)
 	require.Empty(t, got)
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -39,6 +38,10 @@ type noAccountErrorClassification struct {
 	Code          string
 	RetryAt       *time.Time
 	Diagnosis     service.ModelAvailabilityDiagnosis
+	// RetryAfterSeconds carries the earliest recovery time the gateway could
+	// determine for a temporary availability failure. Zero means unknown; no
+	// Retry-After header is emitted in that case.
+	RetryAfterSeconds int
 }
 
 var selectionModelRateLimitedPattern = regexp.MustCompile(`(?:model_rate_limited|rate_limited)=(\d+)`)
@@ -92,9 +95,10 @@ func classifySelectionFailureError(err error, fallback noAccountErrorClassificat
 		return fallback
 	}
 	return noAccountErrorClassification{
-		Status:  http.StatusTooManyRequests,
-		ErrType: "rate_limit_error",
-		Message: "All available accounts are currently rate-limited. Please retry later.",
+		Status:            http.StatusTooManyRequests,
+		ErrType:           "rate_limit_error",
+		Message:           "All available accounts are currently rate-limited. Please retry later.",
+		RetryAfterSeconds: fallback.RetryAfterSeconds,
 	}
 }
 
@@ -148,6 +152,7 @@ func classifyNoAccountError(
 
 	result := diag.DiagnoseModelAvailabilityForPlatform(ctx, apiKey.GroupID, routingModel, platform)
 	fallback.Diagnosis = result
+	fallback.RetryAfterSeconds = result.RetryAfterSeconds
 	if result.AllModelAccountsRateLimited() {
 		fallback.Code = "model_capacity_exhausted"
 		fallback.RetryAt = result.EarliestRateLimitResetAt
@@ -168,6 +173,7 @@ func classifyNoAccountError(
 			Diagnosis:     result,
 		}
 	}
+	fallback.RetryAfterSeconds = result.RetryAfterSeconds
 	return fallback
 }
 
@@ -199,17 +205,24 @@ func classifyNoAccountErrorFromGin(
 			zap.Any("earliest_rate_limit_reset_at", d.EarliestRateLimitResetAt),
 		)
 	}
-	if classification.RetryAt != nil && c != nil && !c.Writer.Written() {
-		seconds := int64(math.Ceil(time.Until(*classification.RetryAt).Seconds()))
-		if seconds < 1 {
-			seconds = 1
-		}
-		c.Header("Retry-After", strconv.FormatInt(seconds, 10))
-	}
+	classification.applyRetryAfter(c)
 	if classification.ModelNotFound {
 		service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalModelConfiguration)
 	}
 	return classification
+}
+
+// applyRetryAfter publishes the scheduler-derived recovery hint for temporary
+// availability failures. It never adds the header to a 404 model_not_found or
+// when the recovery time is unknown.
+func (classification noAccountErrorClassification) applyRetryAfter(c *gin.Context) {
+	if c == nil || classification.RetryAfterSeconds <= 0 {
+		return
+	}
+	switch classification.Status {
+	case http.StatusTooManyRequests, http.StatusServiceUnavailable, 529:
+		c.Header("Retry-After", strconv.Itoa(classification.RetryAfterSeconds))
+	}
 }
 
 func classifyOpenAICompatibleNoAccountErrorFromGin(

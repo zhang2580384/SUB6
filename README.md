@@ -1,10 +1,12 @@
 # SUB6
 
-SUB6 是基于 [Sub2API](https://github.com/Wei-Shaw/sub2api) 独立维护的开源 AI API 网关发行版，保留原作者、历史分支及贡献者署名。本分支源码版本为 **0.1.22**，正式资产以[发行页](https://github.com/zhang2580384/SUB6/releases)为准。当前跟踪原作者 Wei-Shaw，已选择性适配 **v0.2.26**（`9494105c7e350937a61bd78b3f913a5a10867f58`）；历史 Ranxi 来源及未纳入范围保留在 maintenance 中。发行与生产部署分别验收。
+SUB6 是基于 [Sub2API](https://github.com/Wei-Shaw/sub2api) 独立维护的开源 AI API 网关发行版，保留原作者、历史分支及贡献者署名。本分支源码候选为 **0.1.23**，尚未正式发布；正式资产以[发行页](https://github.com/zhang2580384/SUB6/releases)为准。当前跟踪原作者 Wei-Shaw，已选择性适配正式发布 **v0.2.27**（`4f41f253f4422753ce7ba16f7ad7ab5d0bdf05e5`）；历史 Ranxi 来源及未纳入范围保留在 maintenance 中。发行与生产部署分别验收。
 
-[English](README_EN.md) · [日本語](README_JA.md) · [升级与兼容性](maintenance/UPGRADE-v0.1.22.md) · [部署说明](deploy/README.md)
+[English](README_EN.md) · [日本語](README_JA.md) · [升级与兼容性](maintenance/UPGRADE-v0.1.23.md) · [部署说明](deploy/README.md)
 
 本版本已整合稳定 0.1.5 的 WS 隔离修复；历史版本区分见 [稳定与候选分支说明](maintenance/2026-11-14-stable-candidate-sync.md)。
+
+0.1.23 候选新增排除账户豁免与选号后审计、限流 `Retry-After`、OpenAI 出字前连接重置同账号重试，并同步 Gemini 4 Argon/Carbon 正式价格。全量后端测试仍需在受支持的 Linux CI 环境完成；本候选尚未发布或部署。详见[审查记录](maintenance/2026-12-02-weishaw-v027-review.md)与[升级说明](maintenance/UPGRADE-v0.1.23.md)。
 
 ## 来源与功能
 

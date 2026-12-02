@@ -308,7 +308,7 @@ func TestClassifySelectionFailureError_StillUpgradesNonModelNotFoundFallback(t *
 func TestModelCapacityExhausted_ResponseAndRetryAfter(t *testing.T) {
 	resetAt := time.Now().Add(90 * time.Second)
 	diag := &fakeDiagnoser{resp: service.ModelAvailabilityDiagnosis{
-		Complete: true, HasAccountsInPool: true, HasModelSupport: true,
+		Complete: true, HasAccountsInPool: true, HasModelSupport: true, RetryAfterSeconds: 90,
 		ConfiguredAccounts: 5, ModelSupportedAccounts: 2, ModelRateLimitedAccounts: 2, EarliestRateLimitResetAt: &resetAt,
 	}}
 	recorder := httptest.NewRecorder()
@@ -391,4 +391,62 @@ func TestClassifyNoAccountError_GPT55Retirement(t *testing.T) {
 func TestGPT55RetirementEmptyListingDoesNotUseDefaults(t *testing.T) {
 	require.Empty(t, service.ModelListingSource(service.PlatformOpenAI, []string{}, []string{"gpt-5.5"}))
 	require.Equal(t, []string{"gpt-5.5"}, service.ModelListingSource(service.PlatformOpenAI, nil, []string{"gpt-5.5"}))
+}
+
+// The scheduler publishes the earliest cooldown among model-capable accounts;
+// the classifier must turn it into Retry-After on both the 503 fallback and the
+// 429 rate-limit verdict.
+func TestClassifyNoAccountError_RateLimitedPoolCarriesRetryAfter(t *testing.T) {
+	c := newTestGinContextWithRequest()
+	fd := &fakeDiagnoser{resp: service.ModelAvailabilityDiagnosis{
+		HasAccountsInPool: true,
+		HasModelSupport:   true,
+		RetryAfterSeconds: 59,
+	}}
+	apiKey := &service.APIKey{GroupID: ptrInt64(7)}
+
+	cls := classifyNoAccountErrorFromGin(c, fd, apiKey, "gpt-5.6-sol", "gpt-5.6-sol", service.PlatformOpenAI)
+	require.Equal(t, http.StatusServiceUnavailable, cls.Status)
+	require.Equal(t, 59, cls.RetryAfterSeconds)
+	require.Equal(t, "59", c.Writer.Header().Get("Retry-After"))
+
+	cls = classifySelectionFailureError(
+		fmt.Errorf("no available OpenAI accounts supporting model: gpt-5.6-sol (pool=3, filtered: model_rate_limited=3)"),
+		cls,
+	)
+	require.Equal(t, http.StatusTooManyRequests, cls.Status)
+	require.Equal(t, "rate_limit_error", cls.ErrType)
+	require.Equal(t, 59, cls.RetryAfterSeconds, "the 429 upgrade must keep the recovery hint")
+	require.Equal(t, "59", c.Writer.Header().Get("Retry-After"))
+}
+
+func TestClassifyNoAccountError_UnknownRecoveryOmitsRetryAfter(t *testing.T) {
+	c := newTestGinContextWithRequest()
+	fd := &fakeDiagnoser{resp: service.ModelAvailabilityDiagnosis{HasAccountsInPool: true, HasModelSupport: true}}
+	apiKey := &service.APIKey{GroupID: ptrInt64(7)}
+
+	cls := classifyNoAccountErrorFromGin(c, fd, apiKey, "gpt-5", "gpt-5", service.PlatformOpenAI)
+
+	require.Equal(t, http.StatusServiceUnavailable, cls.Status)
+	require.Zero(t, cls.RetryAfterSeconds)
+	require.Empty(t, c.Writer.Header().Get("Retry-After"),
+		"an unknown recovery time must not be invented")
+}
+
+func TestClassifyNoAccountError_ModelNotFoundOmitsRetryAfter(t *testing.T) {
+	c := newTestGinContextWithRequest()
+	fd := &fakeDiagnoser{resp: service.ModelAvailabilityDiagnosis{
+		HasAccountsInPool: true,
+		HasModelSupport:   false,
+		RetryAfterSeconds: 59,
+	}}
+	apiKey := &service.APIKey{GroupID: ptrInt64(7)}
+
+	cls := classifyNoAccountErrorFromGin(c, fd, apiKey, "gpt-5.9-unknown", "gpt-5.9-unknown", service.PlatformOpenAI)
+
+	require.Equal(t, http.StatusNotFound, cls.Status)
+	require.True(t, cls.ModelNotFound)
+	require.Zero(t, cls.RetryAfterSeconds)
+	require.Empty(t, c.Writer.Header().Get("Retry-After"),
+		"a permanent model configuration error has no recovery time")
 }

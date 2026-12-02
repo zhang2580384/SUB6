@@ -63,6 +63,11 @@ func TestModerationUpstreamPersistenceAndValidation(t *testing.T) {
 	applies, err := fresh.UpstreamModerationApplies(ctx, &stored, input)
 	require.NoError(t, err)
 	require.True(t, applies)
+	stored.ExcludedAccountIDs = []int64{1}
+	applies, err = fresh.UpstreamModerationApplies(ctx, &stored, input)
+	require.NoError(t, err)
+	require.False(t, applies, "an explicitly excluded selected account must skip its legacy content audit")
+	stored.ExcludedAccountIDs = nil
 	group = 30
 	applies, err = fresh.UpstreamModerationApplies(ctx, &stored, input)
 	require.NoError(t, err)

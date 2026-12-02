@@ -72,7 +72,13 @@ func (e *ExaProvider) Search(ctx context.Context, req SearchRequest) (*SearchRes
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("exa: status %d", resp.StatusCode)
+		// Exa's admin test endpoint benefits from the provider's error details,
+		// but never echo the configured API key if the upstream repeats it.
+		errorBody := string(body)
+		if e.apiKey != "" {
+			errorBody = strings.ReplaceAll(errorBody, e.apiKey, "[redacted]")
+		}
+		return nil, fmt.Errorf("exa: status %d: %s", resp.StatusCode, truncateBody([]byte(errorBody)))
 	}
 
 	var raw exaResponse

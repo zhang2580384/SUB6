@@ -127,7 +127,7 @@ func (s *ContentModerationService) UpstreamModerationApplies(ctx context.Context
 		return false, nil
 	}
 	a := input.UpstreamAccount
-	if a == nil || !slices.Contains(cfg.UpstreamAccountIDs, a.ID) {
+	if a == nil || slices.Contains(cfg.ExcludedAccountIDs, a.ID) || !slices.Contains(cfg.UpstreamAccountIDs, a.ID) {
 		return false, nil
 	}
 	binding, ok := cfg.UpstreamAccountBindings[a.ID]

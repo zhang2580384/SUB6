@@ -569,7 +569,12 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			if errText := strings.TrimSpace(scanErr.Error()); errText != "" {
 				msg += ": " + errText
 			}
-			return resultWithUsage(), s.newOpenAIStreamFailoverError(c, account, false, upstreamRequestID, nil, msg), true
+			failoverErr := s.newOpenAIStreamFailoverError(c, account, false, upstreamRequestID, nil, msg)
+			// A reset/EOF before the first client byte is the shared-connection
+			// incident from #8933, not an account failure: Forward replays it once
+			// on the same account instead of switching accounts.
+			failoverErr.ConnectionResetBeforeOutput = isOpenAIUpstreamConnectionResetError(scanErr)
+			return resultWithUsage(), failoverErr, true
 		}
 		// 客户端已断开时，上游出错仅影响体验，不影响计费；返回已收集 usage
 		if clientDisconnected {
@@ -2295,11 +2300,114 @@ func buildOpenAIResponseFailedSSE(responseID, model string, createdAt int64, sou
 	return "event: response.failed\ndata: " + string(payload) + "\n\n"
 }
 
+func stripOpenAISafetyReviewObject(payload []byte, root string) ([]byte, bool, error) {
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &top); err != nil {
+		return nil, false, err
+	}
+	var target map[string]json.RawMessage
+	if root == "response" {
+		if err := json.Unmarshal(top[root], &target); err != nil || target == nil {
+			return payload, false, nil
+		}
+	} else {
+		target = top
+	}
+	var eventError map[string]json.RawMessage
+	if err := json.Unmarshal(target["error"], &eventError); err != nil || eventError == nil {
+		return payload, false, nil
+	}
+	if _, exists := eventError["misalignment"]; !exists {
+		return payload, false, nil
+	}
+	delete(eventError, "misalignment")
+	errorBytes, err := json.Marshal(eventError)
+	if err != nil {
+		return nil, false, err
+	}
+	target["error"] = errorBytes
+	if root == "response" {
+		responseBytes, err := json.Marshal(target)
+		if err != nil {
+			return nil, false, err
+		}
+		top[root] = responseBytes
+	}
+	updated, err := json.Marshal(top)
+	if err != nil {
+		return nil, false, err
+	}
+	return updated, true, nil
+}
+
+func genericOpenAIFailedEvent(eventType string) []byte {
+	if eventType == "response.failed" {
+		return []byte(`{"type":"response.failed","response":{"status":"failed","error":{"code":"upstream_error","message":"Upstream response failed"}}}`)
+	}
+	return []byte(`{"type":"error","error":{"code":"upstream_error","message":"Upstream response failed"}}`)
+}
+
+// stripOpenAISafetyReviewDetailsForClient removes the upstream safety-review body
+// from a client-visible response.failed / error event. A shared OAuth account can
+// return an explanation that belongs to another downstream user's session; the
+// stable status, code and message are kept. Other payloads are returned as-is
+// without allocation. The bool is false only when the delete itself failed.
+func stripOpenAISafetyReviewDetailsForClient(payload []byte) ([]byte, bool) {
+	eventType := gjson.GetBytes(payload, "type").String()
+	if eventType == "" {
+		var header map[string]json.RawMessage
+		if json.Unmarshal(payload, &header) == nil {
+			_ = json.Unmarshal(header["type"], &eventType)
+		}
+	}
+	return stripOpenAISafetyReviewDetailsForClientEvent(payload, eventType)
+}
+
+// stripOpenAISafetyReviewDetailsForClientEvent strips using an already resolved
+// event type, so SSE frames whose data omits "type" (the event: line names it)
+// are still covered.
+func stripOpenAISafetyReviewDetailsForClientEvent(payload []byte, eventType string) ([]byte, bool) {
+	if eventType != "response.failed" && eventType != "error" {
+		return payload, true
+	}
+	updated := payload
+	changed := false
+	for _, root := range []string{"response", "error"} {
+		next, stripped, err := stripOpenAISafetyReviewObject(updated, root)
+		if err != nil {
+			return genericOpenAIFailedEvent(eventType), true
+		}
+		if stripped {
+			updated, changed = next, true
+		}
+	}
+	if !changed {
+		return payload, true
+	}
+	return updated, true
+}
+
+// stripOpenAISafetyReviewDetailsFromFailedResponseForClient is the non-streaming
+// counterpart: payload is a bare Responses object, stripped only when failed.
+func stripOpenAISafetyReviewDetailsFromFailedResponseForClient(payload []byte) []byte {
+	if gjson.GetBytes(payload, "status").String() != "failed" {
+		return payload
+	}
+	next, stripped, err := stripOpenAISafetyReviewObject(payload, "")
+	if err != nil || !stripped {
+		return payload
+	}
+	return next
+}
+
 func sanitizeOpenAIResponseFailedEventForClient(payload []byte, eventType string, clientOutputStarted bool) ([]byte, bool) {
 	eventType = strings.TrimSpace(eventType)
 	isFailedEvent := eventType == "response.failed"
-	if (!isFailedEvent && eventType != "error") || len(payload) == 0 || !gjson.ValidBytes(payload) {
+	if (!isFailedEvent && eventType != "error") || len(payload) == 0 {
 		return payload, false
+	}
+	if !gjson.ValidBytes(payload) {
+		return genericOpenAIFailedEvent(eventType), true
 	}
 	updated := payload
 	// 容量降载码对 Codex CLI 是致命错误；事件既然要写给客户端（failover 已不可用），
@@ -2308,6 +2416,11 @@ func sanitizeOpenAIResponseFailedEventForClient(payload []byte, eventType string
 	if rewritten, changed := sanitizeOpenAICapacityShedErrorCodeForClient(updated); changed {
 		updated = rewritten
 	}
+	next, ok := stripOpenAISafetyReviewDetailsForClientEvent(updated, eventType)
+	if !ok {
+		return payload, false
+	}
+	updated = next
 	if !isFailedEvent {
 		return updated, !bytes.Equal(updated, payload)
 	}
