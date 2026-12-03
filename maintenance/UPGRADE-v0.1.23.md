@@ -6,7 +6,8 @@ original-author `v0.2.27` release at `4f41f253f4422753ce7ba16f7ad7ab5d0bdf05e5`.
 The upstream release tag object is `bf6ede462a9d8c4a499a45df7340625b80571756`.
 Wei-Shaw `main` was observed at `667902572f6d8a064dd29cbdd05609acc549f7d6`;
 later commits are not included. This document describes a local candidate, not a
-formal release or a production installation.
+formal release or a production installation. Use the matching GitHub Release and
+its exact `build-info.json` for publication status.
 
 ## Changes and operational effects
 
@@ -63,9 +64,10 @@ CI run on the final exact commit is required before publication. The local
 candidate has not been published, packaged as a formal release or deployed.
 
 See `2026-12-02-weishaw-v027-review.md` for exact review findings and validation
-details. Release publication remains gated on a supported Linux test run and
-review of the pricing, moderation-exemption and generated sandbox network-policy
-changes.
+details. The requested pricing, moderation-exemption and generated sandbox
+network-policy changes are retained after source review. Formal publication
+requires a supported Linux test run and final source/history/asset qualification.
+Production adoption and its operational settings remain separate decisions.
 
 ## 2026-12-03 verification update
 

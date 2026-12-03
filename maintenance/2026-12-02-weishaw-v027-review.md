@@ -34,7 +34,7 @@ The review focused on request routing, authentication, moderation, billing, cred
 
 ## Decision
 
-The v0.2.27 runtime adaptation is integrated locally as the `0.1.23` source candidate. Do not publish a formal release until the final exact commit passes the full supported CI suite and the pricing, moderation-exemption and generated Codex sandbox network-policy changes are approved. This work did not connect to or modify production, DNS, a database or balances.
+The v0.2.27 runtime adaptation is integrated as the `0.1.23` source candidate. The requested upstream behavior is retained after source review: Gemini default pricing changes, explicitly configured moderation exemptions, and workspace-write networking in newly generated Codex configurations. This source decision does not configure exemptions, alter operator price cards, rewrite an existing client configuration, or authorize production deployment. A formal release requires successful full supported CI and asset qualification for the final exact commit. An audited candidate branch may be pushed to run the existing isolated Linux CI. This work did not connect to or modify production, DNS, a database or balances.
 
 ## 2026-12-03 continuation verification
 
@@ -42,5 +42,5 @@ The v0.2.27 runtime adaptation is integrated locally as the `0.1.23` source cand
 - The local codex/weishaw-v027 candidate remains ed218605a6078abe259120094e2cf88556a13b6c; no source changes were needed for the requested v0.2.27 integration.
 - The previously missing fresh checks now pass: go test ./internal/pkg/websearch -count=1, go test -tags unit ./internal/handler/admin -run '^TestTestWebSearchEmulationReturnsFailureCause$' -count=1, and go build -mod=readonly -tags embed -trimpath ./cmd/server (build output SHA256 E5BAD9B653EA0949B3EA811796A52BB145C315ABAF0BD79225E6F1763F3EFBC9).
 - Full Linux CI remains unrun because neither Docker nor WSL is available in this preparation environment. The earlier Windows full-suite failures are not evidence of a clean full run.
-- The candidate remains locally integrated but unpublished and undeployed. Publication still requires a clean supported Linux CI run and an explicit release decision on the Gemini price changes, moderation-exemption behavior and generated Codex sandbox network access.
+- At this checkpoint the candidate was locally integrated, unpublished and undeployed. The source review decision above retains the requested behavior; Linux CI, current-tree/reachable-history privacy review and final artifact qualification are the remaining publication checks. The repository's existing GitHub-hosted Linux jobs can run these checks without Docker or WSL on the preparation host.
 - Wei-Shaw main has a separate post-release merge, PR #9162 (667902572f6d8a064dd29cbdd05609acc549f7d6), adding default-off Simple-mode API-key group isolation. It is absent from this candidate and remains a separate review item.
