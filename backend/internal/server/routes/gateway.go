@@ -63,6 +63,17 @@ func RegisterGatewayRoutes(
 	textBodyLimit := middleware.RequestBodyLimit(cfg.Gateway.TextMaxBodySize, bodyBudget)
 	// Enforce the text limit before any middleware buffers or decodes the body.
 	groupBodyLimit := func(c *gin.Context) {
+		if limit := requestmodel.DeepSeekToolBodyLimit(c.FullPath()); limit > 0 {
+			configured := cfg.Gateway.MaxBodySize
+			if limit == 64<<10 {
+				configured = cfg.Gateway.TextMaxBodySize
+			}
+			if configured > 0 && configured < limit {
+				limit = configured
+			}
+			middleware.RequestBodyLimit(limit, bodyBudget)(c)
+			return
+		}
 		switch c.FullPath() {
 		case "/v1/systemone", "/v1/embeddings", "/v1/alpha/search", "/backend-api/codex/alpha/search":
 			textBodyLimit(c)
@@ -315,6 +326,9 @@ func RegisterGatewayRoutes(
 			h.Gateway.Responses(c)
 		}))
 		gateway.POST("/alpha/search", h.OpenAIGateway.AlphaSearch)
+		for _, tool := range []string{"search", "fetch", "tts", "asr", "ocr"} {
+			gateway.POST("/tools/"+tool, h.OpenAIGateway.DeepSeekTool)
+		}
 		gateway.GET("/responses", func(c *gin.Context) {
 			h.OpenAIGateway.ResponsesWebSocket(c)
 		})

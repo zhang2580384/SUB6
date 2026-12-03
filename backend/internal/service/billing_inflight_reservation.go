@@ -365,6 +365,7 @@ const (
 	InflightEstimateVideo
 	// InflightEstimateAudio 语音（tts/stt/realtime）：按 AudioMode/AudioUnits 计。
 	InflightEstimateAudio
+	InflightEstimateDeepSeekTool
 )
 
 // InflightEstimateRequest 单请求估算输入。
@@ -574,6 +575,8 @@ func (d inflightEstimateDeps) estimateOne(ctx context.Context, apiKey *APIKey, m
 	var cost float64
 	perRequestMode := resolved != nil && (resolved.Mode == BillingModePerRequest || resolved.Mode == BillingModeImage || resolved.Mode == BillingModeVideo)
 	switch req.Kind {
+	case InflightEstimateDeepSeekTool:
+		cost = deepSeekToolCost(req.Model, float64(units), textRate, resolved).ActualCost
 	case InflightEstimateImage:
 		if perRequestMode {
 			cost = maxPerRequestPrice(resolved) * float64(units) * imageRate
@@ -649,6 +652,11 @@ func (d inflightEstimateDeps) estimate(ctx context.Context, apiKey *APIKey, req 
 		return 0, true
 	}
 	textRate, imageRate := d.rates(ctx, apiKey)
+	if req.Kind == InflightEstimateDeepSeekTool {
+		// Endpoint identity is fixed; chat aliases cannot change tool pricing.
+		// A configured free call is priced successfully at zero.
+		return d.estimateOne(ctx, apiKey, req.Model, req, textRate, imageRate), true
+	}
 	if textRate <= 0 && imageRate <= 0 {
 		// 免费分组：不计费，也无需预留。
 		return 0, true
