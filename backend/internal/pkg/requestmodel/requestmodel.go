@@ -44,6 +44,11 @@ func IsLiveRequestRoute(routePath string) bool {
 // Live 入口取 session 候选（为空回落顶层候选），其余入口取顶层候选
 // （为空回落 session 候选）。候选包含重复键、大小写变体的全部出现。
 func FromBodyCandidates(routePath, contentType string, body []byte) []string {
+	if model := DeepSeekToolModel(routePath); model != "" {
+		// The endpoint fixes the model. Keep explicit candidates as well so
+		// conflicting fields cannot bypass model admission.
+		return append([]string{model}, FromBodyCandidates("", contentType, body)...)
+	}
 	var topLevel, session []string
 	if doc := TrimUTF8BOM(body); LooksLikeJSON(doc) {
 		// 按内容识别 JSON，不看 Content-Type：JSON handler 不校验请求头，且宽容

@@ -108,6 +108,7 @@ const (
 	OpenAIEndpointCapabilityChatCompletions OpenAIEndpointCapability = "chat_completions"
 	OpenAIEndpointCapabilityEmbeddings      OpenAIEndpointCapability = "embeddings"
 	OpenAIEndpointCapabilityAlphaSearch     OpenAIEndpointCapability = "alpha_search"
+	OpenAIEndpointCapabilityDeepSeekTools   OpenAIEndpointCapability = "deepseek_tools"
 	OpenAIEndpointCapabilityLive            OpenAIEndpointCapability = "live"
 	// OpenAIEndpointCapabilityGrokMediaGeneration keeps image/video generation
 	// away from Grok accounts that are explicitly disabled or whose billing
@@ -1188,7 +1189,7 @@ func (a *Account) isModelMappingSupported(requestedModel string) bool {
 			return isOpenAIOAuthServableModel(requestedModel)
 		}
 		if a.Platform == PlatformDeepseek {
-			return isDeepseekServableModel(requestedModel)
+			return isDeepseekServableModel(requestedModel) || IsDeepSeekToolModel(requestedModel)
 		}
 		return true // 无映射 = 允许所有
 	}
@@ -2150,6 +2151,9 @@ func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapa
 	}
 	if a == nil {
 		return false
+	}
+	if capability == OpenAIEndpointCapabilityDeepSeekTools {
+		return a.Platform == PlatformDeepseek && a.Type == AccountTypeAPIKey && !a.IsCodingPlan()
 	}
 	if capability == OpenAIEndpointCapabilityMiniMaxH3 {
 		return a.Platform == PlatformMiniMax && a.Type == AccountTypeAPIKey && !a.IsCodingPlan() &&
