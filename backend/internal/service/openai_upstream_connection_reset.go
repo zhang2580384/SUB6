@@ -105,6 +105,7 @@ func openAIUpstreamRequestMayHaveReachedUpstreamViaPlugin(err error) bool {
 //   - the failure is a connection reset/EOF (see the classifier above);
 //   - the client is still connected, so the replay has a reader;
 //   - the request body can be re-created;
+//   - existing native-history and tool-result no-replay rules still permit it;
 //   - no byte reached the client for this attempt. Non-semantic keepalive
 //     comments are excluded, matching the existing first-output failover
 //     accounting: they carry no model output, so replaying cannot duplicate
@@ -124,8 +125,12 @@ func openAIUpstreamResetRetryAllowed(
 		// would send an empty/partial payload and bill a second broken attempt.
 		return false
 	}
-	if clientCtx != nil && clientCtx.Err() != nil {
-		return false
+	if clientCtx != nil {
+		// An authorized history replacement gets one attempt. A connection reset
+		// cannot borrow another retry budget or replay an ambiguous tool result.
+		if clientCtx.Err() != nil || isControlledExperiment(clientCtx) || OpenAIAgentRecoveryNoReplay(clientCtx) {
+			return false
+		}
 	}
 	if IsResponseCommitted(c) {
 		return false

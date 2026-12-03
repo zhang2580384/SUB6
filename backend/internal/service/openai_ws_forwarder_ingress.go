@@ -1529,7 +1529,13 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				}
 			}
 			toolOutputCoverage := AnalyzeToolCallOutputContextCoverageBytes(currentBridgePayload.payloadRaw)
-			needsBridgeReplay := bridgeHistoryTurn == nil && !smartStateful && !agentRecovery.storedContinuation(currentBridgePayload.clientPayloadRaw) && (currentBridgePayload.previousResponseID != "" ||
+			// Native opaque history is supplied by the client and checked by
+			// agentRecovery.begin against its owners and final wire payload. It
+			// must not depend on (or append) legacy history from an intervening
+			// ordinary turn. This only selects the representation; admission and
+			// the existing unsent-turn recovery gates still precede every send.
+			nativeAgentHistory := agentRecovery != nil && account.IsOpenAI() && len(openAIAgentRecoveryItemDigests(currentBridgePayload.clientPayloadRaw)) > 0
+			needsBridgeReplay := bridgeHistoryTurn == nil && !smartStateful && !nativeAgentHistory && !agentRecovery.storedContinuation(currentBridgePayload.clientPayloadRaw) && (currentBridgePayload.previousResponseID != "" ||
 				(toolOutputCoverage.HasFunctionCallOutput && !toolOutputCoverage.ContextCoversAllCallIDs))
 			var turnReplayInput, turnAccountFailoverInput []json.RawMessage
 			var turnReplayInputExists, turnAccountFailoverInputExists bool

@@ -185,6 +185,57 @@ func TestOpenAI400HistoryNativeForward(t *testing.T) {
 	}
 }
 
+func TestOpenAI400HistoryRecoveryDoesNotBorrowResetRetry(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stream bool
+		sse    bool
+	}{
+		{name: "nonstream_transport_reset"},
+		{name: "stream_transport_reset", stream: true},
+		{name: "stream_before_output_reset", stream: true, sse: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := history400Body(history400Input, tc.stream)
+			original := bytes.Clone(body)
+			upstream := &openAIResetRetryUpstream{
+				responses: []*http.Response{{
+					StatusCode: http.StatusBadRequest,
+					Header:     http.Header{"Content-Type": {"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(history400Failure)),
+				}, nil},
+				errors: []error{nil, io.ErrUnexpectedEOF},
+			}
+			if tc.sse {
+				upstream.errors[1] = nil
+				upstream.responses[1] = openAIResetRetryStreamResponse("fixture-recovery-reset", &openAIStreamReadThenErrorCloser{
+					reader: strings.NewReader(""), err: io.ErrUnexpectedEOF,
+				})
+			}
+			svc := newStreamLineageHTTPService(upstream)
+			enableHistory400(svc, true)
+			c, rec := newStreamLineageTestContext("history400-reset-fixture")
+			c.Set("api_key", &APIKey{ID: 7, AllowLongContext: true})
+			ctx := svc.WithOpenAIAgentMessageRecovery(context.Background(), c, body, "history400-reset-fixture", "gpt-5.1")
+			c.Request = c.Request.WithContext(ctx)
+
+			_, err := svc.Forward(ctx, c, newStreamLineageHTTPAccount(), body)
+
+			require.Error(t, err)
+			require.Len(t, upstream.requests, 2, "one rejected request and one authorized history recovery")
+			require.True(t, openAI400HistoryDiagnostic(c).Applied)
+			require.Equal(t, upstream.requests[0].URL.String(), upstream.requests[1].URL.String())
+			require.Equal(t, upstream.requests[0].Header.Get("Authorization"), upstream.requests[1].Header.Get("Authorization"))
+			require.NotContains(t, string(upstream.bodies[1]), "AAAA-fixture-1111")
+			for _, path := range []string{"input.2", "input.3", "input.4"} {
+				require.JSONEq(t, gjson.GetBytes(original, path).Raw, gjson.GetBytes(upstream.bodies[1], path).Raw)
+			}
+			require.Equal(t, original, body, "source history must remain intact")
+			require.NotContains(t, rec.Body.String(), "response.completed")
+		})
+	}
+}
+
 func TestOpenAI400HistorySendGuards(t *testing.T) {
 	for _, mode := range []string{"unchanged", "task", "tool_result", "order", "controls", "account", "credential", "url", "budget", "canceled", "output_started", "delivery_pending", "owner_lookup"} {
 		t.Run(mode, func(t *testing.T) {

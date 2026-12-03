@@ -116,9 +116,12 @@ func TestTrafficCalendarBucketsCrossSkippedDaysAndMidnights(t *testing.T) {
 func TestTrafficCalendarUsesFirstMidnightWhenRepeated(t *testing.T) {
 	loc, err := time.LoadLocation("America/Havana")
 	require.NoError(t, err)
-	f, err := newTrafficFilter("day", "2026-11-01", time.Now(), loc)
+	// Pin a historical fold: tzdata 2026f canceled Cuba's 2026 fall-back.
+	// The calendar contract still requires both occurrences of midnight.
+	f, err := newTrafficFilter("day", "2024-11-03", time.Now(), loc)
 	require.NoError(t, err)
-	require.Equal(t, "2026-11-01T00:00:00-04:00", f.Start.Format(time.RFC3339))
+	require.Equal(t, "2024-11-03T00:00:00-04:00", f.Start.Format(time.RFC3339))
+	require.Equal(t, "2024-11-04T00:00:00-05:00", f.End.Format(time.RFC3339))
 	require.Equal(t, 25*time.Hour, f.End.Sub(f.Start))
 	require.Len(t, TrafficBuckets(f), 25)
 }

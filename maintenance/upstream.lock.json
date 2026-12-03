@@ -104,7 +104,7 @@
   },
   "candidate": {
     "version": "0.1.23",
-    "state": "Local integrated source candidate; full supported CI and exact-commit qualification remain required; not formally released or deployed",
+    "state": "Source for final qualification; matching formal Release and build-info establish publication status",
     "base_public_commit": "8235481d7dc1c01bf723e3613ddc35acf15a5416",
     "previous_release_commit": "8235481d7dc1c01bf723e3613ddc35acf15a5416",
     "upstream_repository": "https://github.com/Wei-Shaw/sub2api.git",
@@ -123,11 +123,11 @@
     "new_upstream_commits": 86,
     "new_migrations": 0,
     "new_dependencies": 0,
-    "public_main_published": false,
     "production_deployed": false,
     "report": "2026-12-02-weishaw-v027-review.md",
     "upgrade_guide": "UPGRADE-v0.1.23.md",
-    "scope": "Selective adaptation of v0.2.27 on public SUB6 v0.1.22; later Wei-Shaw main commits, upstream release workflow changes and already-present x/image upgrade are excluded"
+    "scope": "Selective adaptation of v0.2.27 on public SUB6 v0.1.22; later Wei-Shaw main commits, upstream release workflow changes and already-present x/image upgrade are excluded",
+    "publication_evidence": "Matching formal Release, exact-commit CI and build-info.json; never proof of deployment"
   },
   "previous_candidate": {
     "version": "0.1.21",

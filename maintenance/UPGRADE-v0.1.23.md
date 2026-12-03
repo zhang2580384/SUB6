@@ -1,12 +1,12 @@
-# SUB6 0.1.23 source candidate
+# SUB6 0.1.23 upgrade notes
 
 This candidate is based on formal SUB6 `v0.1.22`, commit
 `8235481d7dc1c01bf723e3613ddc35acf15a5416`, and selectively adapts the
 original-author `v0.2.27` release at `4f41f253f4422753ce7ba16f7ad7ab5d0bdf05e5`.
 The upstream release tag object is `bf6ede462a9d8c4a499a45df7340625b80571756`.
 Wei-Shaw `main` was observed at `667902572f6d8a064dd29cbdd05609acc549f7d6`;
-later commits are not included. This document describes a local candidate, not a
-formal release or a production installation. Use the matching GitHub Release and
+later commits are not included. This document describes the qualified source's
+scope and upgrade constraints. Use the matching GitHub Release and
 its exact `build-info.json` for publication status.
 
 ## Changes and operational effects
@@ -24,7 +24,9 @@ its exact `build-info.json` for publication status.
   built-in daily endpoint, and any other non-empty value selects the built-in
   production endpoint. It does not accept an arbitrary host.
 - An OpenAI upstream reset before client output triggers one same-account retry.
-  A request accepted upstream before the reset may be billed twice.
+  A request accepted upstream before the reset may be billed twice. Existing
+  native-history/tool-result no-replay boundaries take precedence, including an
+  already-used HTTP 400 history-recovery attempt.
 - Generated Codex configurations use `[sandbox_workspace_write]` with
   `network_access = true`, allowing outbound network access from the
   workspace-write sandbox. This follows the upstream v0.2.27 default and expands
@@ -71,4 +73,4 @@ Production adoption and its operational settings remain separate decisions.
 
 ## 2026-12-03 verification update
 
-The Tavily package tests, admin web-search failure-detail regression and embedded server build now pass on the candidate. The full supported Linux CI suite is still required before publication; Docker and WSL were unavailable in the preparation environment. This candidate remains a local source integration, not a release or production deployment. See 2026-12-02-weishaw-v027-review.md for the separate post-release upstream change and remaining release gates.
+The first full Linux run exposed two integration regressions in reset-retry and native WS history handling, plus an obsolete DST fixture. These are repaired with the original request-count, ownership and replacement-account assertions retained. Local focused regression covers 371 leaf cases without skips; complete Linux qualification and fresh artifacts are required for the final exact commit. Read the matching Release for final CI and asset verification. See `2026-12-02-weishaw-v027-review.md` for the retained failure evidence and separate post-release upstream change. Publication does not establish production deployment or schema compatibility.
