@@ -39,6 +39,12 @@ usage recording. New durable money-event IDs prevent a reused client request ID
 from collapsing separate successful calls. Token usage returned by OCR is never
 used for charging. No database migration is necessary.
 
+Search `query`/`ori_question` and TTS `text` are normalized only for the shared
+prompt and legacy moderation pipeline, while the original upstream request stays
+unchanged. Each fixed route is registered in the prompt-audit coverage manifest.
+Fetch, ASR and OCR have explicit no-generation-prompt classifications; binary
+uploads never enter prompt snapshot storage.
+
 The configured provider origin, bearer credential and account proxy are used;
 redirects are disabled. Fetch URLs are sent to the provider; SUB6 never fetches
 the caller's URL itself. Explicit 404/405/501 responses may switch to another

@@ -2,9 +2,11 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
@@ -14,6 +16,7 @@ import (
 	middleware2 "github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
 )
 
@@ -75,7 +78,7 @@ func (h *OpenAIGatewayHandler) DeepSeekTool(c *gin.Context) {
 	reqLog = reqLog.With(zap.String("model", requestedModel))
 	setOpsRequestContext(c, requestedModel, false)
 	setOpsEndpointContext(c, "", int16(service.RequestTypeSync))
-	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, "openai_deepseek_tool", requestedModel, body); decision != nil && !decision.AllowNextStage {
+	if decision := h.checkSecurityAudit(c, reqLog, apiKey, subject, service.ContentModerationProtocolOpenAIChat, requestedModel, deepSeekToolAuditBody(requestedModel, body)); decision != nil && !decision.AllowNextStage {
 		h.openAISecurityAuditError(c, decision)
 		return
 	}
@@ -266,6 +269,29 @@ func (h *OpenAIGatewayHandler) DeepSeekTool(c *gin.Context) {
 			zap.Int("switch_count", switchCount),
 		)
 	}
+}
+
+// Only actual text inputs enter the shared prompt/legacy moderation pipeline.
+// The native upload remains unchanged and is never retained as prompt text.
+func deepSeekToolAuditBody(model string, body []byte) []byte {
+	var fields []string
+	switch model {
+	case "deepseek-search":
+		fields = []string{"query", "ori_question"}
+	case "deepseek-tts":
+		fields = []string{"text"}
+	default:
+		return []byte(`{}`)
+	}
+	var text []string
+	for _, field := range fields {
+		value := gjson.GetBytes(body, field)
+		if value.Type == gjson.String && strings.TrimSpace(value.String()) != "" {
+			text = append(text, value.String())
+		}
+	}
+	encoded, _ := json.Marshal(map[string]any{"messages": []map[string]string{{"role": "user", "content": strings.Join(text, "\n")}}})
+	return encoded
 }
 
 // recordDeepSeekToolUsage uses mandatory accounting and captures Gin values before dispatch.

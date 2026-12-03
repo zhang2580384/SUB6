@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/securityaudit"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
@@ -21,6 +22,23 @@ type nativeToolsUpstream struct {
 }
 
 const nativeToolsSuccess = `{"results":[{"title":"test"}]}`
+
+func TestDeepSeekToolPromptAuditInputs(t *testing.T) {
+	for _, tc := range []struct{ model, body, want string }{
+		{"deepseek-search", `{"query":"search terms","ori_question":"original question"}`, "search terms\noriginal question"},
+		{"deepseek-tts", `{"text":"read this aloud"}`, "read this aloud"},
+	} {
+		snapshot, err := securityaudit.ExtractPromptSnapshot(securityaudit.Request{Protocol: service.ContentModerationProtocolOpenAIChat, Body: deepSeekToolAuditBody(tc.model, []byte(tc.body))})
+		require.NoError(t, err)
+		require.Equal(t, tc.want, snapshot.ScanText)
+	}
+	for _, model := range []string{"deepseek-fetch", "deepseek-asr", "deepseek-ocr"} {
+		body := deepSeekToolAuditBody(model, []byte("PRIVATE_BINARY_PAYLOAD"))
+		require.NotContains(t, string(body), "PRIVATE_BINARY_PAYLOAD")
+		_, err := securityaudit.ExtractPromptSnapshot(securityaudit.Request{Protocol: service.ContentModerationProtocolOpenAIChat, Body: body})
+		require.ErrorIs(t, err, securityaudit.ErrNoPromptText)
+	}
+}
 
 func (u *nativeToolsUpstream) Do(_ *http.Request, _ string, accountID int64, _ int) (*http.Response, error) {
 	u.calls = append(u.calls, accountID)

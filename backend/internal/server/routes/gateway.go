@@ -326,9 +326,11 @@ func RegisterGatewayRoutes(
 			h.Gateway.Responses(c)
 		}))
 		gateway.POST("/alpha/search", h.OpenAIGateway.AlphaSearch)
-		for _, tool := range []string{"search", "fetch", "tts", "asr", "ocr"} {
-			gateway.POST("/tools/"+tool, h.OpenAIGateway.DeepSeekTool)
-		}
+		gateway.POST("/tools/search", h.OpenAIGateway.DeepSeekTool)
+		gateway.POST("/tools/fetch", h.OpenAIGateway.DeepSeekTool)
+		gateway.POST("/tools/tts", h.OpenAIGateway.DeepSeekTool)
+		gateway.POST("/tools/asr", h.OpenAIGateway.DeepSeekTool)
+		gateway.POST("/tools/ocr", h.OpenAIGateway.DeepSeekTool)
 		gateway.GET("/responses", func(c *gin.Context) {
 			h.OpenAIGateway.ResponsesWebSocket(c)
 		})
