@@ -35,7 +35,7 @@ func TestAdminCreationCommitsAccountAndDefaultQuotasTogether(t *testing.T) {
 	client := dbent.NewClient(dbent.Driver(entsql.OpenDB(dialect.Postgres, db)))
 	settings := repository.NewSettingRepository(client)
 	quota := repository.NewUserPlatformQuotaServiceAdapter(repository.NewUserPlatformQuotaRepository(client))
-	admin := service.NewAdminService(nil, repository.NewUserRepository(client, db), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, client, service.NewSettingService(settings, &config.Config{}), nil, nil, nil, nil, nil, nil, nil, nil, quota)
+	admin := service.NewAdminService(nil, repository.NewUserRepository(client, db), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, client, service.NewSettingService(settings, &config.Config{}), nil, nil, nil, nil, nil, nil, nil, nil, nil, quota)
 	email := func() string { return uuid.NewString() + "@example.test" }
 	create := func(address string) (*service.User, error) {
 		return admin.CreateUser(ctx, &service.CreateUserInput{Email: address, Password: "fixture-password", Concurrency: 1})

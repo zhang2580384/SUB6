@@ -20,6 +20,12 @@ func (r *snapshotSubmitAccounts) GetByID(context.Context, int64) (*service.Accou
 func (r *snapshotSubmitAccounts) ListSchedulableByPlatform(context.Context, string) ([]service.Account, error) {
 	return []service.Account{*r.account}, nil
 }
+func (r *snapshotSubmitAccounts) ListSchedulableUngroupedByPlatform(ctx context.Context, platform string) ([]service.Account, error) {
+	if len(r.account.GroupIDs) != 0 || r.account.Platform != platform {
+		return nil, nil
+	}
+	return r.ListSchedulableByPlatform(ctx, platform)
+}
 func (r *snapshotSubmitAccounts) ListSchedulableByGroupIDAndPlatform(context.Context, int64, string) ([]service.Account, error) {
 	return []service.Account{*r.account}, nil
 }
