@@ -93,7 +93,7 @@ func main() {
 	}
 
 	if *showVersion {
-		log.Printf("SUB6 %s (commit: %s, built: %s; Ranxi %s, sync: %s, release: %s)\n", Version, Commit, Date, buildmeta.UpstreamVersion, buildmeta.UpstreamCommit, buildmeta.UpstreamReleaseCommit)
+		log.Printf("SUB6 %s (commit: %s, built: %s; Wei-Shaw Sub2API %s, sync: %s, release: %s)\n", Version, Commit, Date, buildmeta.UpstreamVersion, buildmeta.UpstreamCommit, buildmeta.UpstreamReleaseCommit)
 		return
 	}
 	if *migrateOnly {

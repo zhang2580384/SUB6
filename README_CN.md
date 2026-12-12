@@ -1,14 +1,14 @@
 # SUB6
 
-SUB6 是基于 [Ranxi Sub2API](https://github.com/ranxi2001/sub2api) 独立维护的开源 AI API 网关发行版，保留上游作者与贡献者署名。正式安装包见 [SUB6 发行页](https://github.com/zhang2580384/SUB6/releases/latest)，基于已审查 Ranxi **v2.21.3**，精确同步 SHA：`aa8e596e6d6f3e4648d6beba73b39b240dd5357a`。发行与生产部署分别验收。
+SUB6 是基于 [Sub2API](https://github.com/Wei-Shaw/sub2api) 独立维护的开源 AI API 网关发行版，保留原作者、[Ranxi 分支](https://github.com/ranxi2001/sub2api)及贡献者署名。[SUB6 0.1.24](https://github.com/zhang2580384/SUB6/releases/tag/v0.1.24) 选择性适配 Wei-Shaw v0.2.28 和 v0.2.29。
 
-[English](README_EN.md) · [日本語](README_JA.md) · [升级与兼容性](maintenance/2026-11-14-upstream-review.md) · [部署说明](deploy/README.md)
+[English](README_EN.md) · [日本語](README_JA.md) · [升级与兼容性](maintenance/UPGRADE-v0.1.24.md) · [部署说明](deploy/README.md)
 
 本版本已整合稳定 0.1.5 的 WS 隔离修复；历史版本区分见 [稳定与候选分支说明](maintenance/2026-11-14-stable-candidate-sync.md)。
 
 ## 来源与功能
 
-本版整合正式 v2.21.3 的内容审核范围、人工任务租约、临时冷却、HTTP/WS 会话恢复和诊断修复，保留正式 0.1.5 的 WS 隔离、0.1.6 的推理筛选与分组配色及连接池关闭修复。新一轮没有增加 SQL 迁移；相对正式 0.1.5 仍有两项迁移。本版已整合 0.1.7 的升级资格预检及经审查的在线计划，需先由运维安装协议 2 控制器；未知迁移继续拒绝自动安装。提供完整安装包和容器镜像归档；协议 2 更新器须通过预检后安装。新增 Kimi/GLM/Gemini 计价修复；Carbon 到期时间及自定义价卡优先级见 [计价说明](maintenance/PRICING-gemini-20261115.md)。合并说明见 [稳定修复同步](maintenance/2026-11-15-v0.1.8-stable-sync.md)。具体范围、排除项与验证见 [本轮审查](maintenance/2026-11-15-upstream-review.md)。
+本版新增 GPT-6.3 Astra、跨平台账号池、Ollama Cloud、DeepSeek 原生工具调用和请求压缩。迁移 347 需要人工审核，请参阅[合并审查记录](maintenance/2026-12-12-weishaw-v028-v029-review.md)。
 
 保留多平台网关、分组与账号调度、WS/SSE、支付与计费、管理权限及 Grok 低 token 探活修复。独立 `deploy/direct-access` 辅助服务提供 IP 白名单、每累计成功入账 $100 一个名额、管理员加款计入累计、管理员指定总名额与操作审计。它需要单独配置，不会自动修改防火墙或主系统余额。
 
@@ -16,7 +16,7 @@ SUB6 是基于 [Ranxi Sub2API](https://github.com/ranxi2001/sub2api) 独立维�
 
 ## 从源码运行
 
-安装 Go **1.27.4**、Node.js **22+** 和 pnpm **9.15.9**。先阅读脚本，再安装依赖：
+安装 Go **1.27.5**、Node.js **22+** 和 pnpm **9.15.9**。先阅读脚本，再安装依赖：
 
 ```sh
 pnpm --dir frontend install --frozen-lockfile --ignore-scripts

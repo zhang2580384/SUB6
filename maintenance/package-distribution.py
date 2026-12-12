@@ -113,6 +113,8 @@ def main():
         # No application config, database, exposed ports or network is provided.
         banner = run('docker', 'run', '--rm', '--network', 'none', image, '-version', capture=True)
         assert version in banner and commit in banner, banner
+        assert 'Wei-Shaw Sub2API ' + policy['upstream_version'] in banner, banner
+        assert 'sync: ' + policy['upstream_commit'] in banner, banner
         for program in ('pg_dump', 'psql'):
             banner = run('docker', 'run', '--rm', '--network', 'none', image, program, '--version', capture=True)
             assert '18.' in banner, banner

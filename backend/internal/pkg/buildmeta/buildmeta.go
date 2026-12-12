@@ -3,9 +3,12 @@ package buildmeta
 
 const (
 	Distribution          = "SUB6"
-	UpstreamVersion       = "2.21.3"
-	UpstreamCommit        = "aa8e596e6d6f3e4648d6beba73b39b240dd5357a"
-	UpstreamReleaseCommit = "aa8e596e6d6f3e4648d6beba73b39b240dd5357a"
+	UpstreamVersion       = "0.2.29"
+	UpstreamCommit        = "b0d97176144fddc6e860a011bb43e10397650165"
+	UpstreamReleaseCommit = UpstreamCommit
+
+	// Plugins target the retained Ranxi host API independently of the Wei-Shaw source release.
+	PluginHostVersion = "2.21.3"
 )
 
 // Revision and BuiltAt are initialized by the executable before serving requests.

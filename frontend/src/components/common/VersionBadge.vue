@@ -115,7 +115,7 @@
               </div>
 
               <div v-if="appStore.upstreamVersion" class="mb-4 space-y-1 text-xs text-gray-500 dark:text-dark-400">
-                <p>Ranxi Sub2API v{{ appStore.upstreamVersion }}</p>
+                <p>Wei-Shaw Sub2API v{{ appStore.upstreamVersion }}</p>
                 <p class="break-all font-mono" :title="appStore.upstreamCommit">{{ appStore.upstreamCommit }}</p>
                 <p v-if="appStore.buildCommit" class="break-all font-mono">SUB6: {{ appStore.buildCommit }}</p>
               </div>

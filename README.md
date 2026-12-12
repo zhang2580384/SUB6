@@ -1,12 +1,12 @@
 # SUB6
 
-SUB6 是基于 [Sub2API](https://github.com/Wei-Shaw/sub2api) 独立维护的开源 AI API 网关发行版，保留原作者、历史分支及贡献者署名。本分支源码候选为 **0.1.23**，尚未正式发布；正式资产以[发行页](https://github.com/zhang2580384/SUB6/releases)为准。当前跟踪原作者 Wei-Shaw，已选择性适配正式发布 **v0.2.27**（`4f41f253f4422753ce7ba16f7ad7ab5d0bdf05e5`）；历史 Ranxi 来源及未纳入范围保留在 maintenance 中。发行与生产部署分别验收。
+SUB6 是基于 [Sub2API](https://github.com/Wei-Shaw/sub2api) 独立维护的开源 AI API 网关发行版，保留原作者、历史分支及贡献者署名。本分支版本为 **0.1.24**，发布资产以[发行页](https://github.com/zhang2580384/SUB6/releases/tag/v0.1.24)为准。本版跟踪原作者 Wei-Shaw，选择性适配正式发布 **v0.2.28** 与 **v0.2.29**，精确提交分别为 `aa5d53fe81509314f371d53e3b3aa6495ac88b00` 与 `b0d97176144fddc6e860a011bb43e10397650165`。审查范围和排除项保留在 maintenance 中。发行与生产部署分别验收。
 
-[English](README_EN.md) · [日本語](README_JA.md) · [升级与兼容性](maintenance/UPGRADE-v0.1.23.md) · [部署说明](deploy/README.md)
+[English](README_EN.md) · [日本語](README_JA.md) · [升级与兼容性](maintenance/UPGRADE-v0.1.24.md) · [部署说明](deploy/README.md)
 
 本版本已整合稳定 0.1.5 的 WS 隔离修复；历史版本区分见 [稳定与候选分支说明](maintenance/2026-11-14-stable-candidate-sync.md)。
 
-0.1.23 候选新增排除账户豁免与选号后审计、限流 `Retry-After`、OpenAI 出字前连接重置同账号重试，并同步 Gemini 4 Argon/Carbon 正式价格。全量后端测试仍需在受支持的 Linux CI 环境完成；本候选尚未发布或部署。详见[审查记录](maintenance/2026-12-02-weishaw-v027-review.md)与[升级说明](maintenance/UPGRADE-v0.1.23.md)。
+0.1.24 新增 GPT-6.3 Astra、组合账号池、Ollama Cloud、请求压缩、Gemini Responses 搜索兼容、GPT Image 2.6 图片输入、简单模式分组隔离以及支付恢复修复。迁移 347 会改变迁移指纹，自动滚动升级保持关闭。详见[审查记录](maintenance/2026-12-12-weishaw-v028-v029-review.md)与[升级说明](maintenance/UPGRADE-v0.1.24.md)。
 
 ## 来源与功能
 
@@ -26,7 +26,7 @@ SUB6 是基于 [Sub2API](https://github.com/Wei-Shaw/sub2api) 独立维护的开
 
 ## 从源码运行
 
-安装 Go **1.27.4**、Node.js **22+** 和 pnpm **9.15.9**。先阅读脚本，再安装依赖：
+安装 Go **1.27.5**、Node.js **22+** 和 pnpm **9.15.9**。先阅读脚本，再安装依赖：
 
 ```sh
 pnpm --dir frontend install --frozen-lockfile --ignore-scripts
@@ -44,7 +44,7 @@ Google OAuth 客户端未内置。Antigravity/Gemini CLI 登录和令牌刷新�
 
 ## 更新与发布
 
-只使用 [SUB6 仓库](https://github.com/zhang2580384/SUB6) 和 [SUB6 Releases](https://github.com/zhang2580384/SUB6/releases)。正式发行包提供完整源码、嵌入前端的 Linux amd64 二进制、运行资源包和干净构建的 Docker 镜像归档（未向镜像仓库发布）。精确来源、镜像 ID、基础镜像与资产摘要见发行 build-info.json 和 checksums.txt；参阅 [构建说明](maintenance/BUILD-v0.1.18.md) 与 [升级说明](maintenance/UPGRADE-v0.1.22.md)。内置更新器仅接受该仓库的 Release 下载路径，且强制要求 `checksums.txt`；源码版本没有兼容二进制资产时会拒绝在线替换。旧上游自动安装脚本已关闭，不能用它切回上游包。
+只使用 [SUB6 仓库](https://github.com/zhang2580384/SUB6) 和 [SUB6 Releases](https://github.com/zhang2580384/SUB6/releases)。正式发行包提供完整源码、嵌入前端的 Linux amd64 二进制、运行资源包和干净构建的 Docker 镜像归档（未向镜像仓库发布）。精确来源、镜像 ID、基础镜像与资产摘要见发行 build-info.json 和 checksums.txt；参阅 [构建说明](maintenance/BUILD-v0.1.18.md) 与 [升级说明](maintenance/UPGRADE-v0.1.24.md)。内置更新器仅接受该仓库的 Release 下载路径，且强制要求 `checksums.txt`；源码版本没有兼容二进制资产时会拒绝在线替换。旧上游自动安装脚本已关闭，不能用它切回上游包。
 
 本维护分支修正了发行构建误标为 `source` 而隐藏“立即更新”的问题。后续发行使用
 `make build-release`（需先安装已审查的依赖），输出 `backend/bin/sub6-linux-amd64`，

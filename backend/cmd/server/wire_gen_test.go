@@ -12,11 +12,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSUB6PluginHostUsesUpstreamCompatibilityVersion(t *testing.T) {
+func TestSUB6PluginHostKeepsRanxiCompatibilityVersion(t *testing.T) {
 	host := providePluginHostInfo(handler.BuildInfo{Version: "0.1.1", BuildType: "source"})
-	require.Equal(t, buildmeta.UpstreamVersion, host.Version)
+	require.Equal(t, "2.21.3", host.Version)
 	manifest := service.PluginManifest{Requires: service.PluginRequirements{
-		Sub2API: ">=2.21.0 <2.22.0", TestedSub2APIVersions: []string{buildmeta.UpstreamVersion},
+		Sub2API: ">=2.21.0 <2.22.0", TestedSub2APIVersions: []string{buildmeta.PluginHostVersion},
 		PluginProtocol: pluginv1.ProtocolVersion, TransportAPI: pluginv1.TransportAPIVersion, UIBridge: pluginv1.UIBridgeVersion,
 	}}
 	compatibility := service.EvaluatePluginCompatibility(manifest, host)

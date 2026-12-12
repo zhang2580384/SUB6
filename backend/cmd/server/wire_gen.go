@@ -497,7 +497,7 @@ func provideServiceBuildInfo(buildInfo handler.BuildInfo) service.BuildInfo {
 
 func providePluginHostInfo(buildInfo handler.BuildInfo) service.PluginHostInfo {
 	return service.PluginHostInfo{
-		Version:   buildmeta.UpstreamVersion,
+		Version:   buildmeta.PluginHostVersion,
 		BuildType: buildInfo.BuildType,
 	}
 }
