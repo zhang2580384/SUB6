@@ -1150,6 +1150,9 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 					err = rebuildErr
 				} else if changed {
 					if mapErr := applyReadableRebuild(next, clean); mapErr == nil {
+						// The old selection context still pins the unavailable owner.
+						// Carry only the request's platform denials into the rebuilt scope.
+						selectionCtx = service.WithCompositePoolDeniedPlatforms(next, poolDenials.list())
 						continue
 					}
 				}
@@ -4507,6 +4510,7 @@ func (h *OpenAIGatewayHandler) serveOpenAIWSSession(c *gin.Context, wsConn servi
 				reqModel, wsRouteModel, wsForwardModel = currentModel, currentRouteModel, currentForwardModel
 				channelMappingWS = mapping
 				wsAttemptMessage, previousResponseID, previousResponseCanMove = clean, "", true
+				wsSelectionCtx = service.WithCompositePoolDeniedPlatforms(ctx, wsPoolDenials.list())
 				failedAccountIDs[account.ID] = struct{}{}
 				switchCount++
 				h.gatewayService.RecordOpenAIAccountSwitch()

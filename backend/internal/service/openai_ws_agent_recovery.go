@@ -22,9 +22,44 @@ type openAIWSAgentRecoveryKey struct{}
 type openAIWSAgentRecoveryRetryKey struct{}
 type openAIWSAgentSourceKey struct{}
 
+// A client may open another socket as soon as it sees response.completed,
+// before the previous turn's delivery checks and account binding finish.
+// This local signal carries no account or permission. A waiter must still
+// resolve the committed binding through the normal scheduler.
+type openAIWSPendingResponse struct {
+	groupID, keyID int64
+	responseID     string
+}
+
+func (s *OpenAIGatewayService) beginWSResponseBinding(key openAIWSPendingResponse) func() {
+	done := make(chan struct{})
+	if _, loaded := s.openaiWSPendingResponses.LoadOrStore(key, done); loaded {
+		return nil
+	}
+	return func() {
+		s.openaiWSPendingResponses.CompareAndDelete(key, done)
+		close(done)
+	}
+}
+
+func (s *OpenAIGatewayService) waitWSResponseBinding(ctx context.Context, key openAIWSPendingResponse) {
+	if s == nil || key.responseID == "" {
+		return
+	}
+	if pending, ok := s.openaiWSPendingResponses.Load(key); ok {
+		wait, cancel := context.WithTimeout(ctx, openAIWSStateStoreRedisTimeout)
+		defer cancel()
+		select {
+		case <-pending.(chan struct{}):
+		case <-wait.Done():
+		}
+	}
+}
+
 // The scope uses immutable client input before account projection. The original
 // identity callbacks, fresh authorization and per-turn admission keep their order.
 func (s *OpenAIGatewayService) WithOpenAIWSAgentRecovery(ctx context.Context, c *gin.Context, body []byte, session, model string) context.Context {
+	s.waitWSResponseBinding(ctx, openAIWSPendingResponse{getOpenAIGroupIDFromContext(c), getAPIKeyIDFromContext(c), openAIWSPayloadStringFromRaw(body, "previous_response_id")})
 	ctx = s.WithOpenAIAgentMessageRecovery(ctx, c, body, session, model)
 	return context.WithValue(ctx, openAIWSAgentRecoveryRetryKey{}, &atomic.Bool{})
 }

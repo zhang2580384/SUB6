@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
@@ -187,4 +188,47 @@ func TestIssue715WSBridgeValidatesBuiltPayload(t *testing.T) {
 	built := strings.Replace(issue715OpaqueBody, "fixture envelope", "fixture rewritten envelope", 1)
 	err := manager.begin(account, []byte(issue715OpaqueBody), []byte(issue715OpaqueBody), newRequest(built), "http_bridge")
 	require.Error(t, err, "bridge must validate actual built HTTP body before granting opaque task admission")
+}
+
+func TestOpenAIWSStreamWaitsForLocalResponseBinding(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		svc := &OpenAIGatewayService{}
+		groupID := int64(12)
+		key := openAIWSPendingResponse{groupID, 31, "resp_local"}
+		finish := svc.beginWSResponseBinding(key)
+		require.NotNil(t, finish)
+		require.Nil(t, svc.beginWSResponseBinding(key))
+		ctx := context.Background()
+		// A different group or key must not wait on this response.
+		start := time.Now()
+		svc.waitWSResponseBinding(ctx, openAIWSPendingResponse{13, 31, key.responseID})
+		svc.waitWSResponseBinding(ctx, openAIWSPendingResponse{groupID, 32, key.responseID})
+		canceled, cancel := context.WithCancel(ctx)
+		cancel()
+		svc.waitWSResponseBinding(canceled, key)
+		require.Equal(t, start, time.Now())
+
+		observed := make(chan bool, 1)
+		go func() {
+			svc.waitWSResponseBinding(ctx, key)
+			observed <- svc.HasPreviousResponseBinding(ctx, &groupID, key.responseID)
+		}()
+		synctest.Wait()
+		require.Empty(t, observed)
+		require.False(t, svc.HasPreviousResponseBinding(ctx, &groupID, key.responseID))
+		require.NoError(t, svc.getOpenAIWSStateStore().BindResponseAccount(ctx, groupID, key.responseID, 8, time.Minute))
+		finish()
+		require.True(t, <-observed)
+		_, pending := svc.openaiWSPendingResponses.Load(key)
+		require.False(t, pending)
+
+		// A timeout or failed publication cannot establish a binding.
+		key.responseID = "resp_uncommitted"
+		finish = svc.beginWSResponseBinding(key)
+		start = time.Now()
+		svc.waitWSResponseBinding(ctx, key)
+		require.Equal(t, openAIWSStateStoreRedisTimeout, time.Since(start))
+		finish()
+		require.False(t, svc.HasPreviousResponseBinding(ctx, &groupID, key.responseID))
+	})
 }
