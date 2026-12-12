@@ -626,3 +626,69 @@ func nextBackoff(current time.Duration) time.Duration {
 	}
 	return jittered
 }
+
+var openAIWSUserSlotWait = 60 * time.Second
+
+// The WS path already owns its key reservation. Do not reserve the key twice
+// while waiting for a user slot, and do not emit HTTP keepalives on a socket.
+func (h *ConcurrencyHelper) acquireBoundedUserSlot(ctx context.Context, userID int64, maxConcurrency int, timeout time.Duration) (func(), error) {
+	releaseFunc, acquired, err := h.TryAcquireUserSlot(ctx, userID, maxConcurrency)
+	if err != nil || acquired {
+		return releaseFunc, err
+	}
+	queueLimit := service.CalculateMaxWait(maxConcurrency) - maxConcurrency
+	if queueLimit < 1 {
+		queueLimit = 1
+	}
+	canWait, err := h.IncrementWaitCount(ctx, userID, queueLimit)
+	if err != nil {
+		return nil, err
+	}
+	if !canWait {
+		return nil, &WaitQueueFullError{SlotType: "user"}
+	}
+	defer h.DecrementWaitCount(ctx, userID)
+
+	releaseFunc, err = h.waitForUserSlot(ctx, userID, maxConcurrency, timeout)
+	if err != nil {
+		return nil, err
+	}
+	return releaseFunc, nil
+}
+
+// waitForUserSlot polls for a user slot with the same backoff as
+// waitForSlotWithPingTimeout, without writing anything to the client.
+func (h *ConcurrencyHelper) waitForUserSlot(ctx context.Context, userID int64, maxConcurrency int, timeout time.Duration) (func(), error) {
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	backoff := initialBackoff
+	timer := time.NewTimer(backoff)
+	defer timer.Stop()
+
+	for {
+		select {
+		case <-waitCtx.Done():
+			if parentErr := ctx.Err(); parentErr != nil {
+				return nil, parentErr
+			}
+			return nil, &ConcurrencyError{SlotType: "user", IsTimeout: true}
+		case <-timer.C:
+			result, err := h.concurrencyService.AcquireUserSlot(waitCtx, userID, maxConcurrency)
+			if err != nil {
+				if parentErr := ctx.Err(); parentErr != nil {
+					return nil, parentErr
+				}
+				if waitCtx.Err() != nil {
+					return nil, &ConcurrencyError{SlotType: "user", IsTimeout: true}
+				}
+				return nil, err
+			}
+			if result.Acquired {
+				return result.ReleaseFunc, nil
+			}
+			backoff = nextBackoff(backoff)
+			timer.Reset(backoff)
+		}
+	}
+}

@@ -30,8 +30,8 @@ func TestMistralGLMFlashMaxUsageScope(t *testing.T) {
 		{"deepseek-v4-flash", "max"},
 		{"kimi-k2", "max"},
 		{"k3", "max"},
-		{"zai-glm-5-3-flash-latest", "xhigh"},
-		{"mistral-small-latest", "xhigh"},
+		{"zai-glm-5-3-flash-latest", "max"},
+		{"mistral-small-latest", "max"},
 	} {
 		t.Run(tc.model, func(t *testing.T) {
 			body := []byte(`{"reasoning_effort":"max"}`)

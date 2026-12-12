@@ -83,7 +83,7 @@ def main():
     out.mkdir(parents=True, exist_ok=False)
     image = 'sub6:' + version
     base_images = {}
-    for arg, ref in [('NODE_IMAGE', 'node:24-alpine'), ('GOLANG_IMAGE', 'golang:1.27.4-alpine'),
+    for arg, ref in [('NODE_IMAGE', 'node:24-alpine'), ('GOLANG_IMAGE', 'golang:1.27.5-alpine'),
                      ('ALPINE_IMAGE', 'alpine:3.21'), ('POSTGRES_IMAGE', 'postgres:18-alpine')]:
         run('docker', 'pull', '--platform', 'linux/amd64', ref)
         details = json.loads(run('docker', 'image', 'inspect', ref, capture=True))[0]
@@ -146,7 +146,7 @@ def main():
         metadata = dict(distribution='SUB6', version=version, source_repository='https://github.com/zhang2580384/SUB6',
                         source_commit=commit, source_tree=tree, commit_date=date,
                         upstream_version=policy['upstream_version'], upstream_commit=policy['upstream_commit'],
-                        upstream_release_commit=policy['upstream_commit'], toolchain='go1.27.4', target=policy['target'],
+                        upstream_release_commit=policy['upstream_commit'], toolchain='go1.27.5', target=policy['target'],
                         cgo_enabled=False, embedded_frontend=True, build_type='release',
                         build_context='git archive of exact source_commit; VCS labels supplied explicitly',
                         binary=binary.name, binary_size=binary.stat().st_size, binary_sha256=digest(binary),

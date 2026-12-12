@@ -220,6 +220,13 @@ func runOpenAIWSContextWindowSession(t *testing.T, header, first, second, third 
 	if header != "" {
 		metadata, ok := captureConn.writes[1]["client_metadata"].(map[string]any)
 		require.True(t, ok)
-		require.Equal(t, headers.Get(openAIWSTurnMetadataHeader), metadata[openAIWSTurnMetadataHeader], "window detection must preserve handshake identity normalization")
+		// SUB6 forwards current frame metadata and must not inject an obsolete handshake window after rollover.
+		if direct {
+			require.Equal(t, second, metadata["x-codex-window-id"])
+			require.NotContains(t, metadata, openAIWSTurnMetadataHeader)
+		} else {
+			require.Equal(t, fmt.Sprintf(`{"window_id":%q}`, second), metadata[openAIWSTurnMetadataHeader])
+		}
+		require.Equal(t, fmt.Sprintf(`{"window_id":%q}`, header), headers.Get(openAIWSTurnMetadataHeader))
 	}
 }

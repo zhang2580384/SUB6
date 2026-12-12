@@ -10,7 +10,7 @@ func (s *GatewayService) ExpandAnthropicLongContextModels(ctx context.Context, g
 	if group == nil || s == nil || s.accountRepo == nil {
 		return models
 	}
-	accounts, err := s.accountRepo.ListSchedulableByGroupID(ctx, group.ID)
+	accounts, err := s.listModelCatalogAccounts(ctx, &group.ID)
 	if err != nil {
 		return models
 	}

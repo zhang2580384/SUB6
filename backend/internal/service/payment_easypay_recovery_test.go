@@ -115,8 +115,19 @@ func TestEasyPayRecoveryAfterUnconfirmedCallbackAndExpiry(t *testing.T) {
 	require.Zero(t, f.userRepo.getByIDUser.Balance, "unconfirmed notification must not credit")
 	count, err := f.svc.ExpireTimedOutOrders(ctx)
 	require.NoError(t, err)
-	require.Equal(t, 1, count)
+	require.Zero(t, count, "an unconfirmed payment must remain pending during the query retry window")
 	order, err := f.client.PaymentOrder.Get(ctx, f.order.ID)
+	require.NoError(t, err)
+	require.Equal(t, OrderStatusPending, order.Status)
+	require.Zero(t, f.userRepo.getByIDUser.Balance)
+	require.Empty(t, f.redeems.useCalls)
+	// Advance past the query retry window while keeping the original EasyPay recovery window open.
+	_, err = f.client.PaymentOrder.UpdateOneID(order.ID).SetExpiresAt(time.Now().Add(-paymentExpiryQueryRetryWindow - time.Minute)).Save(ctx)
+	require.NoError(t, err)
+	count, err = f.svc.ExpireTimedOutOrders(ctx)
+	require.NoError(t, err)
+	require.Equal(t, 1, count)
+	order, err = f.client.PaymentOrder.Get(ctx, f.order.ID)
 	require.NoError(t, err)
 	require.Equal(t, OrderStatusExpired, order.Status)
 	// Model a recovery after process restart: no in-memory callback evidence or
@@ -225,40 +236,29 @@ func TestEasyPayRecoveryRejectsChangedMerchant(t *testing.T) {
 	require.Zero(t, f.userRepo.getByIDUser.Balance)
 }
 
-func TestEasyPayRecoveryKeepsOtherProviderGrace(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		age     time.Duration
-		status  string
-		balance float64
-	}{
-		{"outside_grace", 10 * time.Minute, OrderStatusExpired, 0},
-		{"within_grace", time.Minute, OrderStatusCompleted, 50},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
+func TestEasyPayRecoveryExcludesOfficialAlipayButAllowsVerifiedLatePayment(t *testing.T) {
+	for _, age := range []time.Duration{time.Minute, 10 * time.Minute} {
+		t.Run(age.String(), func(t *testing.T) {
 			ctx := context.Background()
-			f := newEasyPayRecoveryFixture(t, OrderStatusExpired, time.Now().Add(-10*time.Minute))
-			// Ent's UpdateDefault refreshes updated_at on any order update.
-			// Preserve the intended age while switching the fixture provider.
-			var err error
-			f.order, err = f.client.PaymentOrder.UpdateOneID(f.order.ID).SetProviderKey(payment.TypeAlipay).
+			f := newEasyPayRecoveryFixture(t, OrderStatusExpired, time.Now().Add(-age))
+			order, err := f.client.PaymentOrder.UpdateOneID(f.order.ID).SetProviderKey(payment.TypeAlipay).
 				ClearProviderInstanceID().SetProviderSnapshot(map[string]any{}).
-				SetUpdatedAt(time.Now().Add(-tc.age)).Save(ctx)
+				SetUpdatedAt(time.Now().Add(-age)).Save(ctx)
 			require.NoError(t, err)
 			recovered, err := f.svc.ReconcileRecoverableEasyPayOrders(ctx)
 			require.NoError(t, err)
 			require.Zero(t, recovered)
 			require.Zero(t, f.queries.Load(), "official Alipay must not enter the EasyPay scan")
-			require.NoError(t, f.svc.toPaid(ctx, f.order, "official-alipay-trade", 50, payment.TypeAlipay))
-			order, err := f.client.PaymentOrder.Get(ctx, f.order.ID)
-			require.NoError(t, err)
-			require.Equal(t, tc.status, order.Status, "official Alipay retains its existing five-minute grace")
-			require.Equal(t, tc.balance, f.userRepo.getByIDUser.Balance)
-			if tc.balance == 0 {
-				require.Empty(t, f.redeems.useCalls)
-			} else {
-				require.Len(t, f.redeems.useCalls, 1)
+			require.Zero(t, f.userRepo.getByIDUser.Balance)
+			// A verified notification can recover even outside the former five-minute grace.
+			for range 2 {
+				require.NoError(t, f.svc.toPaid(ctx, order, "official-alipay-trade", 50, payment.TypeAlipay))
 			}
+			order, err = f.client.PaymentOrder.Get(ctx, order.ID)
+			require.NoError(t, err)
+			require.Equal(t, OrderStatusCompleted, order.Status)
+			require.Equal(t, 50.0, f.userRepo.getByIDUser.Balance)
+			require.Len(t, f.redeems.useCalls, 1)
 		})
 	}
 }

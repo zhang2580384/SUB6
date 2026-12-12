@@ -272,6 +272,9 @@ func TestOpenAIModelCapacityDiagnosis_WholeConfiguredGroup(t *testing.T) {
 	require.Equal(t, early, *diag.EarliestRateLimitResetAt)
 	expired := now.Add(-time.Minute)
 	repo.accounts[1].RateLimitResetAt = &expired
+	// A second lookup inside the five-second diagnostic cache still sees the original snapshot.
+	require.Equal(t, 2, svc.DiagnoseModelAvailabilityForPlatform(context.Background(), &groupID, "gpt-6.1-sol", PlatformOpenAI).ModelRateLimitedAccounts)
+	svc = &OpenAIGatewayService{accountRepo: repo, cfg: testConfig()}
 	diag = svc.DiagnoseModelAvailabilityForPlatform(context.Background(), &groupID, "gpt-6.1-sol", PlatformOpenAI)
 	require.Equal(t, 2, diag.ModelSupportedAccounts)
 	require.Equal(t, 1, diag.ModelRateLimitedAccounts)

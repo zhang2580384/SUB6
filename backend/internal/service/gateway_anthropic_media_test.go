@@ -113,14 +113,6 @@ func testCompatibilityMediaPolicy(t *testing.T, antigravity bool) {
 						wire := gjson.GetBytes(upstream.requestBodies[0], root+".0.parts.0")
 						if mime == "text/plain" {
 							require.Equal(t, "synthetic", wire.Get("text").String())
-						} else if field == "file" && mime != "application/pdf" {
-							// Both fixtures target Gemini models, so Antigravity also
-							// uses the shared converter's legacy document-as-text carrier.
-							// Only PDF/plain document handling is upgraded.
-							legacy := gjson.Parse(wire.Get("text").String())
-							require.Equal(t, "document", legacy.Get("type").String())
-							require.Equal(t, mime, legacy.Get("source.media_type").String())
-							require.Equal(t, "c3ludGhldGlj", legacy.Get("source.data").String())
 						} else {
 							require.Equal(t, mime, wire.Get("inlineData.mimeType").String())
 							require.Equal(t, "c3ludGhldGlj", wire.Get("inlineData.data").String())
@@ -229,5 +221,5 @@ func TestGeminiDocumentsSurviveAnthropicMIMEBridge(t *testing.T) {
 	}
 	textSource := map[string]any{"type": "document", "source": map[string]any{"type": "text", "media_type": "text/plain", "data": "synthetic"}}
 	require.Equal(t, "synthetic", extractClaudeContentText([]any{textSource}))
-	require.Empty(t, extractClaudeToolResultImageParts([]any{textSource}))
+	require.Empty(t, extractClaudeToolResultMediaParts([]any{textSource}))
 }

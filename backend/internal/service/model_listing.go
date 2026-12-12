@@ -54,6 +54,8 @@ func DefaultModelIDsForPlatform(platform string) []string {
 		return xai.DefaultModelIDs()
 	case PlatformOpenCodeGo:
 		return DefaultOpenCodeGoModelIDs()
+	case PlatformOllamaCloud:
+		return DefaultOllamaCloudModelIDs()
 	case PlatformTypeSafe:
 		return []string{"jev-latest"}
 	case PlatformComposite:

@@ -9,7 +9,7 @@ import (
 // registering sessions, setting account errors, or binding sticky accounts.
 func (s *GatewayService) ProbeAPIKeyGroup(ctx context.Context, group *Group, model, kind string) (APIKeyGroupAvailability, error) {
 	ctx = s.withGroupContext(ctx, group)
-	platform, forced, err := s.resolvePlatform(ctx, &group.ID, group, model)
+	ctx, platform, forced, err := s.resolvePlatform(ctx, &group.ID, group, model)
 	if err != nil {
 		return APIKeyGroupAvailability{}, nil
 	}

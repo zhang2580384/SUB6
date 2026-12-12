@@ -85,6 +85,11 @@ func (s *OpenAIGatewayService) doOpenAIUpstream(request *http.Request, proxyURL 
 	if boundTicket {
 		releaseChat = s.holdCodexTicketChat(account)
 	}
+	// Compress only what goes over the wire, after every step that reads or
+	// rewrites the body (including plugins) has run.
+	if err := applyCodexRequestCompression(request, account); err != nil {
+		return nil, err
+	}
 	proxyURL, release, err := s.pinCodexTicketEgress(request, account, proxyURL)
 	if err != nil {
 		releaseChat()

@@ -57,6 +57,7 @@ describe('ccswitchImport utils', () => {
     expect(embedded.config.match(/^service_tier = /gm)).toHaveLength(1)
     expect(embedded.config).toContain(`base_url = "${endpoint}"`)
     expect(atob(params.get('usageScript') || '')).toBe(baseInput.usageScript)
+    expect(embedded.config).not.toContain('supports_websockets')
   })
 
   it.each([

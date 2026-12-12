@@ -298,7 +298,7 @@ func (s *OpenAIGatewayService) checkOpenAIAgentRecoveryAccount(ctx context.Conte
 		if err != nil || owner <= 0 || account == nil || owner != account.ID {
 			return openAIAgentRecoveryError("owner_unavailable")
 		}
-		if request.httpResponsePointer && !account.IsOpenAIApiKey() {
+		if request.httpResponsePointer && !account.IsOpenAIApiKey() && !request.nativeCNPointer(account) {
 			return openAIAgentRecoveryError("http_previous_response_unsupported")
 		}
 	}
@@ -314,6 +314,12 @@ func (s *OpenAIGatewayService) checkOpenAIAgentRecoveryAccount(ctx context.Conte
 	return nil
 }
 
+// A plain provider-side pointer may continue only on its original native
+// Responses API-key account. Encrypted history still requires the OpenAI wire.
+func (r *openAIAgentRecoveryRequest) nativeCNPointer(a *Account) bool {
+	return r != nil && r.httpResponsePointer && r.previousResponseID != "" && r.owner == nil && len(r.items) == 0 && !r.preservesHistory() && a != nil && a.Type == AccountTypeAPIKey && a.UsesNativeCNResponses()
+}
+
 func (s *OpenAIGatewayService) checkOpenAIAgentRecoveryDispatch(ctx context.Context, c *gin.Context, account *Account, body []byte) error {
 	if err := s.checkOpenAIAgentRecoveryAccount(ctx, account); err != nil {
 		return err
@@ -326,7 +332,7 @@ func (s *OpenAIGatewayService) checkOpenAIAgentRecoveryDispatch(ctx context.Cont
 	// rechecked against the owner's exact wire at send time. The legacy
 	// /responses/compact bridge rewrites the body and endpoint, so it remains
 	// outside this contract.
-	if !account.IsOpenAI() || account.HasManagedOpenAIConnections() || account.AuthConnectionID != "" ||
+	if (!account.IsOpenAI() && !openAIAgentRecoveryFromContext(ctx).nativeCNPointer(account)) || account.HasManagedOpenAIConnections() || account.AuthConnectionID != "" ||
 		account.IsOpenAIPassthroughEnabled() || account.IsCopilotSDKEnabled() || account.IsSIWCEnabled() ||
 		account.IsExcelBPSEnabledForModel(model) || account.IsPrismBrowserEnabledForModel(model) ||
 		isOpenAIResponsesCompactPath(c) ||

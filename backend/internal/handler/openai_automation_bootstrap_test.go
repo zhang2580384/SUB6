@@ -187,12 +187,16 @@ Read the reference index and report changes. Preserve A &amp; B and &lt;tags&gt;
 	}
 	for _, invalid := range []string{
 		strings.Replace(output, "2026-09-09T00:33:34.775Z", "yesterday", 1),
+		strings.Replace(output, "2026-09-09T00:33:34.775Z", " 2026-09-09T00:33:34.775Z ", 1),
+		strings.Replace(output, "2026-09-09T00:33:34.775Z", "<v>2026-09-09T00:33:34.775Z</v>", 1),
 		strings.Replace(output, "<current_time_iso>2026-09-09T00:33:34.775Z</current_time_iso>", "", 1),
 		strings.Replace(output, "Read the reference index and report changes. Preserve A &amp; B and &lt;tags&gt;.", " ", 1),
 		strings.Replace(output, "<instructions>", `<instructions source="other">`, 1),
-		strings.Replace(output, "<instructions>", "<instructions><nested/>", 1),
+		strings.Replace(output, "</instructions>", "", 1),
+		output + "<heartbeat><automation_id>dup</automation_id></heartbeat>",
+		`<heartbeat><automation_id>wiki</automation_id><current_time_iso>2026-09-09T00:33:34.775Z</current_time_iso><instructions>a</heartbeat>OUTSIDE<heartbeat><fake>b</fake></instructions></heartbeat>`,
 	} {
-		require.False(t, validCodexAutomationHeartbeat(invalid))
+		require.False(t, validCodexAutomationHeartbeat(invalid), invalid)
 	}
 	for _, guarded := range [][]byte{
 		codexAutomationBootstrapBody(t, output, `,"call_id":"call-1"`),

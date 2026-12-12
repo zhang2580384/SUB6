@@ -4,7 +4,7 @@ import { encodeUtf8Base64 } from '@/utils/codexQuickConfig'
 export const OPENAI_CC_SWITCH_CODEX_MODEL = 'gpt-5.5'
 export const GROK_CC_SWITCH_MODEL = 'grok-4.5'
 
-export type CcSwitchClientType = 'claude' | 'gemini'
+export type CcSwitchClientType = 'claude' | 'gemini' | 'codex-http' | 'codex-websocket'
 
 export interface CcSwitchImportConfig {
   app: string
@@ -113,6 +113,9 @@ export function buildCcSwitchImportDeeplink(input: CcSwitchImportDeeplinkInput):
   }
 
   if (config.app === 'codex') {
+    const transport = input.clientType === 'codex-http' || input.clientType === 'codex-websocket'
+      ? `supports_websockets = ${input.clientType === 'codex-websocket'}\n`
+      : ''
     // Embed TOML rather than a query parameter: service_tier is a root setting.
     // CC Switch v4.0.25 still drops this field from imported TOML; its
     // deeplink/codex_link.rs whitelist uses ROW_TOP_FIELDS + CODEX_EXCLUSIVE_TOP.
@@ -126,7 +129,7 @@ service_tier = "fast"
 name = ${JSON.stringify(input.providerName)}
 base_url = ${JSON.stringify(config.endpoint)}
 wire_api = "responses"
-requires_openai_auth = true
+${transport}requires_openai_auth = true
 `
     entries.push(['config', encodeUtf8Base64(JSON.stringify({
       auth: { OPENAI_API_KEY: input.apiKey },

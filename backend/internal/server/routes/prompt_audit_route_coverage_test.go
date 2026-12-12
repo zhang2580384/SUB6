@@ -113,7 +113,10 @@ func TestResponsesWebSocketHasFirstAndSubsequentTurnPromptGates(t *testing.T) {
 	require.NotEqual(t, -1, firstGate, "first-turn prompt gate must exist")
 	require.NotEqual(t, -1, firstSlot, "WS user/key slot acquisition must exist")
 	require.Contains(t, string(handlerSource), `WaitOpenAIWSKeyAdmission`)
-	require.Contains(t, string(handlerSource), `TryAcquireUserSlot`)
+	require.Contains(t, string(handlerSource), `acquireBoundedUserSlot(`)
+	helper, err := os.ReadFile("../../handler/gateway_helper.go")
+	require.NoError(t, err)
+	require.Contains(t, string(helper), `h.TryAcquireUserSlot(`)
 	require.Less(t,
 		firstGate,
 		firstSlot,
